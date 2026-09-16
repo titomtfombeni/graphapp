@@ -45,6 +45,19 @@ def seeded_raw_data(db_paths) -> pd.DataFrame:
 
 
 @pytest.fixture
+def seeded_duplicate_names_data(db_paths) -> pd.DataFrame:
+    raw = pd.DataFrame(
+        {
+            "payer": ["John Smith", "Smith John", "Unrelated Co"],
+            "beneficiary": ["Unrelated Co", "Another Corp", "John Smith"],
+            "amount": [100.0, 50.0, 10.0],
+        }
+    )
+    sqlite_store.write_table(raw, db_paths.db_url, db_paths.raw_data_table)
+    return raw
+
+
+@pytest.fixture
 def seeded_temporal_data(db_paths) -> pd.DataFrame:
     raw = pd.DataFrame(
         {

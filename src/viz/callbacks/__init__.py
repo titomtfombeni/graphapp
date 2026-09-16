@@ -1,12 +1,14 @@
 """Dash callback registration.
 
-Split into ``graph`` (main network view: load, colour, centrality, risk) and
-``temporal`` (time-windowed activity: timeline, pass-through) - each stays a
-single-responsibility module; this file only wires them to component IDs.
+Split into ``graph`` (main network view: load, colour, centrality, risk),
+``temporal`` (time-windowed activity: timeline, pass-through), and
+``entities`` (duplicate-name review) - each stays a single-responsibility
+module; this file only wires them to component IDs.
 """
 
 from dash import Dash, Input, Output, State
 
+from src.viz.callbacks.entities import load_duplicates, render_duplicates_table
 from src.viz.callbacks.graph import (
     load_graph,
     render_centrality_table,
@@ -25,6 +27,8 @@ __all__ = [
     "load_timeline",
     "render_timeline_figure",
     "render_pass_through_table",
+    "load_duplicates",
+    "render_duplicates_table",
     "register_callbacks",
 ]
 
@@ -82,3 +86,16 @@ def register_callbacks(app: Dash) -> None:
         Output("pass-through-table", "columns"),
         Input("pass-through-store", "data"),
     )(render_pass_through_table)
+
+    app.callback(
+        Output("duplicates-store", "data"),
+        Input("find-duplicates-button", "n_clicks"),
+        State("duplicate-threshold-slider", "value"),
+        prevent_initial_call=True,
+    )(load_duplicates)
+
+    app.callback(
+        Output("duplicates-table", "data"),
+        Output("duplicates-table", "columns"),
+        Input("duplicates-store", "data"),
+    )(render_duplicates_table)

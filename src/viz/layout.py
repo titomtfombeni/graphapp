@@ -3,6 +3,7 @@ from dash import dcc, html
 
 from src.viz.components.centrality_table import centrality_table_card
 from src.viz.components.controls import controls_card
+from src.viz.components.entity_resolution import entity_resolution_card
 from src.viz.components.network_graph import network_graph_card
 from src.viz.components.risk_table import risk_table_card
 from src.viz.components.summary import summary_card
@@ -15,6 +16,7 @@ def build_layout() -> dbc.Container:
             dcc.Store(id="graph-store"),
             dcc.Store(id="timeline-store"),
             dcc.Store(id="pass-through-store"),
+            dcc.Store(id="duplicates-store"),
             html.H2("Graph Analytics", className="my-3"),
             dbc.Row(
                 [
@@ -25,6 +27,7 @@ def build_layout() -> dbc.Container:
                 className="g-3",
             ),
             dbc.Row(dbc.Col(temporal_card(), width=12), className="g-3"),
+            dbc.Row(dbc.Col(entity_resolution_card(), width=12), className="g-3"),
         ],
         fluid=True,
         className="pb-4",
