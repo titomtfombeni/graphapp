@@ -1,0 +1,88 @@
+"""Colour/size/layout choices for rendering a graph - no analysis logic."""
+
+from typing import Optional, Tuple
+
+import matplotlib.pyplot as plt
+import networkx as nx
+import pandas as pd
+
+from src.graphs.centrality import node_degree_table
+
+_LOW_DEGREE_COLOUR = "#5D69B1"
+_HIGH_DEGREE_COLOUR = "#DE425B"
+
+_COLORMAPS = {
+    "tab20b": plt.cm.tab20b,
+    "viridis": plt.cm.viridis,
+    "YlGn": plt.cm.YlGn,
+    "summer": plt.cm.summer,
+    "Greens": plt.cm.Greens_r,
+    "tab20": plt.cm.tab20,
+    "set1": plt.cm.Set1,
+    "dark": plt.cm.Dark2,
+    "accent": plt.cm.Accent,
+    "brg": plt.cm.brg,
+}
+
+
+def get_cmap(colour_type: str = "tab20b"):
+    return _COLORMAPS.get(colour_type, plt.cm.tab20b)
+
+
+def edge_colours(graph: nx.Graph, default_colour: str = "#4D4D4D") -> list:
+    return [default_colour] * len(graph.edges)
+
+
+def edge_weights(graph: nx.Graph, default_weight: float = 0.5) -> list:
+    return [default_weight] * len(graph.edges)
+
+
+def graph_layout(graph: nx.Graph, layout: str = "spring", seed: int = 10374196) -> dict:
+    layouts = {
+        "spring": lambda: nx.spring_layout(graph, seed=seed),
+        "kamada": lambda: nx.kamada_kawai_layout(graph),
+        "random": lambda: nx.random_layout(graph, seed=seed),
+        "spectral": lambda: nx.spectral_layout(graph),
+    }
+    return layouts.get(layout, layouts["random"])()
+
+
+def flag_by_degree(
+    graph: nx.Graph,
+    degree_threshold: int = 1,
+    apply_filter: bool = False,
+    colour_type: Optional[str] = None,
+) -> Tuple[nx.Graph, Optional[object], pd.DataFrame]:
+    """Flag nodes at/above ``degree_threshold``, colour and size them for display.
+
+    Returns the (possibly filtered) graph, the colormap used (or None), and a
+    DataFrame with per-node degree, size, colour and the threshold flag.
+    """
+    degree_table = node_degree_table(graph)
+    node_sizes = degree_table["degrees"] ** 0.5
+
+    if colour_type is not None:
+        high_colour, low_colour = _LOW_DEGREE_COLOUR, _HIGH_DEGREE_COLOUR
+        colormap = get_cmap(colour_type)
+    else:
+        high_colour, low_colour = _HIGH_DEGREE_COLOUR, _LOW_DEGREE_COLOUR
+        colormap = None
+
+    above_threshold = degree_table["degrees"] >= degree_threshold
+    node_colours = [high_colour if flag else low_colour for flag in above_threshold]
+
+    flags = pd.DataFrame(
+        {
+            "nodes": degree_table["nodes"],
+            "degrees": degree_table["degrees"],
+            "nodesizes": node_sizes,
+            "nodecolours": node_colours,
+            "positionflags": above_threshold,
+        }
+    )
+
+    if apply_filter:
+        flags = flags[flags["positionflags"]]
+        graph = graph.subgraph(flags["nodes"])
+
+    return graph, colormap, flags

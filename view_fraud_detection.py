@@ -1,6 +1,7 @@
 class View:
-    
-    def showrunmsg(self, msg, msgtype=0):
+    """Console progress/result output. Temporary - replaced by a Dash app in Phase 2."""
+
+    def showrunmsg(self, msg: str, msgtype: int = 0) -> None:
         
         if msgtype == 0:
             outmsg = '| ' + msg + ' |'
@@ -31,6 +32,6 @@ class View:
         
         print(msgline)
         
-    def showresult(self, output):
+    def showresult(self, output: str) -> None:
         print('\n' + '| ' + '=====' * 10 + ' |')
         print(output)
