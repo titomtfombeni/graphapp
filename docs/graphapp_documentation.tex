@@ -1,0 +1,710 @@
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{caption}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+
+% ---------- colours ----------
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codekw}{RGB}{0,90,140}
+\definecolor{codestr}{RGB}{140,20,20}
+\definecolor{codecom}{RGB}{100,100,100}
+\definecolor{layerapi}{RGB}{214,234,248}
+\definecolor{layercore}{RGB}{213,245,227}
+\definecolor{layeringest}{RGB}{252,235,208}
+\definecolor{layerdata}{RGB}{234,222,246}
+\definecolor{minty}{RGB}{120,190,155}
+
+% ---------- code listings ----------
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecom}\itshape,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  numbers=none,
+  tabsize=4,
+  columns=fullflexible,
+  xleftmargin=1em,
+  xrightmargin=1em,
+  aboveskip=8pt,
+  belowskip=8pt,
+}
+
+% ---------- headers ----------
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\small\itshape graphapp --- AML Graph Analytics}
+\fancyhead[R]{\small\itshape Chapter \thechapter}
+\fancyfoot[C]{\thepage}
+
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\Huge}{\chaptertitlename\ \thechapter}{10pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  citecolor=blue!50!black,
+  urlcolor=blue!50!black,
+  pdftitle={Graph Analytics for Transaction-Network AML Detection},
+  pdfauthor={graphapp},
+}
+
+\newcommand{\code}[1]{\lstinline[breaklines=true]!#1!}
+
+\title{\Huge\bfseries Graph Analytics for\\Transaction-Network AML Detection\\[0.4em]
+\Large\normalfont Technical Documentation}
+\author{\texttt{graphapp}}
+\date{\today}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\Huge\bfseries Graph Analytics for\\[0.3em] Transaction-Network\\[0.3em] AML Detection\par}
+\vspace{1cm}
+{\Large Technical Documentation\par}
+\vspace{2cm}
+{\large \texttt{graphapp} --- version 0.1.0\par}
+\vspace{0.5cm}
+{\large \today\par}
+\vfill
+\begin{minipage}{0.85\textwidth}
+\centering
+\small
+A layered graph-analytics platform for investigating suspected money-laundering
+activity in transaction networks: a FastAPI service, a Dash dashboard, and a
+tested, typed analytics core built on NetworkX and pandas.
+\end{minipage}
+\vspace{2cm}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\chapter{Introduction}
+% =====================================================================
+
+\section{What this is}
+
+\texttt{graphapp} is a graph-analytics application for investigating suspected
+money-laundering activity in a transaction dataset. It ingests raw
+payer/beneficiary transactions, builds a transaction graph, and applies a set
+of complementary analytical techniques --- centrality, community detection,
+temporal windowing, fuzzy entity resolution, jurisdiction-corridor analysis,
+composite risk scoring, and data-quality auditing --- exposing all of it
+through a documented REST API and an interactive dashboard.
+
+The project began as a small, monolithic prototype (a handful of scripts with
+a god-class \code{Session} and a god-module \code{model_fraud_detection.py})
+and was rebuilt incrementally into a layered, tested, production-hardened
+application. This document describes the application \emph{as it stands
+today}: its architecture, its analytical capabilities, the real findings
+produced by running it against the shipped dataset, and how to operate it.
+
+\section{Design principles}
+
+The codebase follows a small set of principles applied consistently
+throughout:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{No god modules, classes, or methods.} Every module has one
+    responsibility; hard smell-check limits (roughly 300 lines per module, 40
+    lines per function) are treated as a refactor signal, not a target.
+  \item \textbf{Separation of concerns.} Ingestion, transformation, graph
+    algorithms, modelling, the API, and the UI each live in their own
+    top-level package and never leak logic into each other. Routes and Dash
+    callbacks orchestrate; they never compute.
+  \item \textbf{Composition over inheritance.} Extension points (risk
+    signals, UI sections, data-quality checks) are implemented as
+    \emph{structural-typing protocols} --- small classes satisfying a
+    \code{typing.Protocol} shape --- rather than class hierarchies.
+  \item \textbf{Explicit configuration.} All column names, thresholds, and
+    file paths are pydantic settings objects (\code{DBPaths},
+    \code{ModelParams}), never ad hoc globals or scattered
+    \code{os.environ} reads.
+  \item \textbf{Fail fast, never overwrite silently.} Ingestion boundaries
+    validate; every pipeline run is versioned rather than replacing its
+    predecessor outright.
+\end{itemize}
+
+% =====================================================================
+\chapter{The Dataset}
+% =====================================================================
+
+\section{Shape of the data}
+
+The application ships with a SQLite database (\code{src/data/network.db},
+gitignored) whose \code{amldata} table holds 16{,}940 transactions spanning
+June 2012 to December 2014. Each row records a payer and a beneficiary
+(name, jurisdiction, bank country, entity type), a USD amount, and a date.
+
+\begin{table}[h]
+\centering
+\caption{Raw \code{amldata} schema}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Column} & \textbf{Description} \\
+\midrule
+\code{payer_name_norm} & Normalised payer entity name \\
+\code{beneficiary_name_norm} & Normalised beneficiary entity name \\
+\code{payer_jurisdiction} & Payer's registered jurisdiction (ISO-2-ish) \\
+\code{beneficiary_jurisdiction} & Beneficiary's registered jurisdiction \\
+\code{payer_bank_country} & Payer's bank's country code \\
+\code{beneficiary_bank_country} & Beneficiary's bank's country code \\
+\code{payer_type} / \code{beneficiary_type} & Company / Person / Invalid \\
+\code{date} & Transaction date (\code{YYYY/MM/DD}) \\
+\code{amount_usd} & Transaction amount in USD \\
+\code{year}, \code{yearmonth}, \code{yearhalf} & Derived date fields \\
+\code{random_flag} & Sampling marker (no semantic signal found) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What the data actually looks like}
+
+Direct analysis of the shipped dataset surfaced a distinctive shape, and this
+shape is what motivated several of the analytical features described in
+Chapter~\ref{ch:capabilities}:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Jurisdiction concentration.} 89\,\% of transactions have a GB
+    (United Kingdom) payer jurisdiction; 78\,\% of payer bank countries are
+    EE (Estonia). Beneficiaries scatter across dozens of countries (TR, CN,
+    IT, DE, AE, HK, RU, US, \ldots).
+  \item \textbf{Severe fan-out asymmetry.} Only 395 distinct entities ever
+    act as a payer, against 3{,}185 distinct beneficiaries (140 entities
+    appear as both). The median payer touches exactly \emph{one} distinct
+    beneficiary; four accounts --- \textsc{Metastar Invest LLP} (1{,}167),
+    \textsc{Hilux Services LP} (1{,}115), \textsc{LCM Alliance LLP} (862),
+    and \textsc{Polux Management LP} (446) --- are extreme outliers, and the
+    same four are simultaneously large fan-\emph{in} collectors (up to 235
+    distinct payers each).
+  \item \textbf{Top corridors by value.} GB\,$\to$\,GB dominates
+    (6{,}407 transactions, \$2.87B), followed by AZ\,$\to$\,GB (\$1.5B),
+    GB\,$\to$\,AE (\$220M), and GB\,$\to$\,TR (\$191M).
+  \item \textbf{Data-quality issues.} \code{payer_bank_country} and
+    \code{beneficiary_bank_country} contain a family of corrupted values
+    (\code{'0}, \code{'1}, \code{'33}, \ldots --- almost certainly numeric
+    codes mangled by a spreadsheet export) affecting 13.9\,\% and 29.0\,\%
+    of rows respectively; 151 exact duplicate rows exist; 51 / 10 rows carry
+    an explicit \code{Invalid} \code{payer_type} / \code{beneficiary_type}.
+\end{itemize}
+
+This topology --- UK shell entities, a single dominant correspondent bank
+jurisdiction, and dispersion to dozens of countries --- matches the
+structure of publicly documented ``laundromat''-style schemes. This is
+observed structural similarity, not a claim about the dataset's provenance.
+
+% =====================================================================
+\chapter{Architecture}
+% =====================================================================
+
+\section{Layered structure}
+
+The application is organised into six top-level packages under \code{src/},
+each with a single responsibility. Figure~\ref{fig:architecture} shows how
+they depend on one another.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  box/.style={rectangle, rounded corners, draw=black!60, minimum height=0.9cm,
+    minimum width=3.3cm, text width=3.05cm, align=center, font=\small,
+    inner sep=2.5pt},
+  layerlabel/.style={font=\scriptsize\itshape, text=black!60},
+  arrow/.style={-{Stealth[length=2.5mm]}, thick, draw=black!50},
+]
+
+\node[box, fill=layerapi] (api) at (-2.0,7.4) {\textbf{src/api}\\FastAPI routers};
+\node[box, fill=layerapi] (viz) at (2.2,7.4) {\textbf{src/viz}\\Dash sections};
+
+\node[box, fill=layercore] (models) at (-4.4,4.4) {\textbf{src/models}\\risk\_scoring};
+\node[box, fill=layercore] (graphs) at (-0.1,4.4) {\textbf{src/graphs}\\centrality, community, temporal, entity resolution};
+\node[box, fill=layercore] (transforms) at (4.4,4.4) {\textbf{src/transforms}\\edges, nodes, binning, corridors, temporal};
+
+\node[box, fill=layeringest] (pipeline) at (-2.0,1.5) {\textbf{src/pipeline}\\GraphPipeline (versioned)};
+\node[box, fill=layeringest] (ingestion) at (2.2,1.5) {\textbf{src/ingestion}\\sqlite\_store, data\_quality};
+
+\node[box, fill=layerdata] (db) at (0.1,-1.5) {\textbf{network.db} (SQLite)\\amldata, edge\_data, node\_data, pipeline\_runs};
+
+\draw[arrow] (api) -- (models);
+\draw[arrow] (api) -- (graphs);
+\draw[arrow] (api) -- (transforms);
+\draw[arrow] (viz) -- (models);
+\draw[arrow] (viz) -- (graphs);
+\draw[arrow] (viz) -- (transforms);
+\draw[arrow] (models) -- (graphs);
+\draw[arrow] (graphs) -- (transforms);
+\draw[arrow] (api) to[bend left=8] (pipeline);
+\draw[arrow] (viz) to[bend right=8] (pipeline);
+\draw[arrow] (pipeline) -- (ingestion);
+\draw[arrow] (transforms) -- (ingestion);
+\draw[arrow] (graphs) to[bend left=15] (ingestion);
+\draw[arrow] (ingestion) -- (db);
+
+\node[layerlabel, anchor=east] at (-6.6,7.4) {presentation};
+\node[layerlabel, anchor=east] at (-6.6,4.4) {analytics core};
+\node[layerlabel, anchor=east] at (-6.6,1.5) {orchestration / I-O};
+\node[layerlabel, anchor=east] at (-6.6,-1.5) {storage};
+
+\end{tikzpicture}
+\caption{Package dependency structure. Both \code{src/api} and \code{src/viz}
+are thin adapters that call directly into the analytics core; neither calls
+the other, and no analytical logic lives in either.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Directory layout}
+
+\begin{longtable}{@{}p{5.2cm}p{9.5cm}@{}}
+\toprule
+\textbf{Path} & \textbf{Responsibility} \\
+\midrule
+\endhead
+\code{src/config.py} & Typed pydantic settings: \code{DBPaths}, \code{ModelParams} \\
+\code{src/ingestion/} & The only code that touches SQLite directly; data-quality checks \\
+\code{src/transforms/} & Pure functions: edge/node table construction, binning, corridors, temporal windowing, entity-resolution scoring, synthetic data \\
+\code{src/graphs/} & NetworkX-based algorithms: construction, centrality, community detection, styling, temporal snapshots, entity-resolution clustering \\
+\code{src/models/} & \code{risk_scoring.py} --- the composite risk-signal registry \\
+\code{src/pipeline.py} & \code{GraphPipeline}: orchestrates raw data $\to$ edge/node tables $\to$ SQLite, versioned \\
+\code{src/api/} & FastAPI app: routers, pydantic schemas, dependency injection \\
+\code{src/viz/} & Dash app: sections, components, callbacks, figures \\
+\code{src/common/} & Generic formatting/timing helpers \\
+\code{src/logging_config.py} & Root logging configuration for both entrypoints \\
+\code{tests/} & Mirrors \code{src/} 1:1 --- 188 tests \\
+\code{.github/workflows/ci.yml} & ruff + mypy + pytest across Python 3.10 and 3.12 \\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
+\chapter{Core Analytics Capabilities}
+\label{ch:capabilities}
+% =====================================================================
+
+\section{Ingestion and the versioned pipeline}
+
+\code{src/ingestion/sqlite_store.py} is the sole gateway to the SQLite file:
+\code{read_table}, \code{write_table} (overwrite), and \code{append_table}
+(append-only, for audit logs), each validating table names against a strict
+identifier pattern before interpolating them into SQL.
+
+\code{GraphPipeline} (\code{src/pipeline.py}) sequences four stages ---
+read raw data, build the edge table, build the node table, write results ---
+tracked by a \code{PipelineStages} dataclass so a partially completed run can
+resume rather than repeat work. Every run:
+
+\begin{enumerate}[leftmargin=1.4em]
+  \item Overwrites the ``latest'' \code{edge_data}/\code{node_data} tables
+    that every other component reads.
+  \item \emph{Additionally} writes a timestamped, never-overwritten snapshot
+    (\code{edge_data\_<run\_id>}, \code{node_data\_<run\_id>}), where
+    \code{run\_id} combines a timestamp with a short random suffix to avoid
+    collisions between runs started within the same second.
+  \item Appends one row to a \code{pipeline_runs} audit table (run id,
+    timestamp, row counts, snapshot table names), retrievable via
+    \code{GET /pipeline/runs}.
+\end{enumerate}
+
+This directly satisfies the ``never silently overwrite an artifact''
+principle: the tables everything reads stay current, but no run's output is
+ever lost.
+
+\section{Graph construction}
+
+\code{src/graphs/construction.py} builds an undirected \code{networkx.Graph}
+from the edge and node summary tables, attaching every edge-table column as
+an edge attribute and every node-table column as a node attribute. Against
+the shipped dataset this produces a graph of \textbf{3{,}440 nodes and
+3{,}876 edges}.
+
+\section{Centrality}
+
+\code{src/graphs/centrality.py} exposes \code{basic\_centrality} (degree
+only, always cheap) and \code{full\_centrality} (adds PageRank and
+betweenness centrality). Betweenness is computed via random source-node
+\emph{sampling} (\(k = \min(500, |V|)\)) rather than exactly: exact
+betweenness is \(O(V \cdot E)\) and took \textbf{59.3\,s} on this graph
+during testing, against \textbf{3.2\,s} for the sampled approximation ---
+an 18$\times$ speed-up with negligible impact on the extreme-degree hub
+nodes that matter most for this use case. Closeness and load centrality
+were measured, found equally expensive, and dropped entirely once it was
+confirmed nothing else in the codebase consumed them.
+
+\section{Community detection}
+
+\code{src/graphs/community.py} wraps NetworkX's Louvain implementation
+(\code{louvain\_communities}), plus \code{modularity\_score} to judge
+whether detected structure is meaningful. On the real graph, Louvain finds
+\textbf{4 communities at modularity 0.62} --- a strong, non-trivial
+partition rather than noise.
+
+\section{Temporal analysis}
+
+\code{src/transforms/temporal.py} buckets raw transactions into time windows
+of any pandas frequency (daily through yearly); \code{src/graphs/temporal.py}
+builds one graph per window and implements
+\code{detect\_pass\_through\_accounts}: an account whose inflow and outflow
+within a window are nearly equal (within a configurable tolerance) is
+flagged as a potential layering/mule pattern. \code{account\_activity\_span}
+further computes a ``burst density'' (transactions per active day) used by
+the risk-scoring lifespan signal (Section~\ref{sec:risk}).
+
+On yearly windows, several named entities were flagged with $>$95\,\%
+inflow/outflow match, including the same hub accounts identified by
+fan-out and centrality analysis --- a useful cross-signal consistency
+check.
+
+\section{Entity resolution}
+
+\code{src/transforms/entity\_resolution.py} uses \texttt{rapidfuzz}'s
+\code{token\_sort\_ratio} (word-order independent) over every distinct
+account name, vectorised via \code{process.cdist} and \code{numpy}
+\code{triu\_indices} rather than an \(O(n^2)\) Python loop --- roughly
+2.2\,s for the dataset's 3{,}440 distinct names.
+\code{src/graphs/entity\_resolution.py} treats candidate pairs as edges in a
+similarity graph and takes connected components as duplicate clusters
+(the same graph-theoretic tool used differently than in community
+detection), then suggests each cluster's most frequently transacting
+spelling as a canonical name.
+
+This surfaced \textbf{13 real candidate clusters} at threshold 90,
+including a same-person name reversal (\textit{Kazlouskaya Yuliya} /
+\textit{Yuliya Kazlouskaya}, 100\,\% match) and several apparent typos in
+company names (e.g.\ \textit{PARY INTERNATIONAL INC.} at 39 transactions
+versus \textit{PARI INTERNATIONAL INC.} at 1). This is explicitly a
+\emph{review} tool: candidates are never auto-merged.
+
+\section{Jurisdiction corridors}
+
+\code{src/transforms/corridors.py} aggregates transaction count and total
+value by (source region, target region) pair; \code{src/viz/figures.py}
+renders it as a Sankey diagram, keeping the same region distinct on each
+side (e.g.\ ``GB (source)'' / ``GB (target)'') since a self-corridor like
+GB\,$\to$\,GB is common and legitimate here, and bucketing anything beyond
+the top $N$ corridors into a single ``Other'' flow to keep the diagram
+legible against the 125 real distinct corridors in the data.
+
+\section{Composite risk scoring}
+\label{sec:risk}
+
+\code{src/models/risk\_scoring.py} combines several independent signals into
+one transparent, rank-based composite score per account --- described fully
+as a design pattern in Chapter~\ref{ch:patterns}. The shipped signals are:
+
+\begin{longtable}{@{}p{3.3cm}p{11.2cm}@{}}
+\toprule
+\textbf{Signal} & \textbf{What it measures} \\
+\midrule
+\endhead
+\code{betweenness} & Approximate betweenness centrality --- layering/intermediary behaviour \\
+\code{pagerank} & Overall importance/influence in the flow network \\
+\code{pass_through} & Fraction of time windows an account's inflow $\approx$ outflow \\
+\code{amount_dispersion} & Coefficient of variation of an account's own transaction amounts \\
+\code{fan_out} & Distinct counterparties paid, as the payment \emph{source} --- distributor behaviour \\
+\code{lifespan_burst} & Transaction count per active day --- ``used briefly then abandoned'' shells \\
+\bottomrule
+\end{longtable}
+
+Every signal is percentile-ranked before combining (robust to the
+heavy-tailed amounts typical of transaction data) and every score
+decomposes back into its per-signal contributions. On the real dataset the
+top-ranked accounts under default weights are \textsc{Hilux Services LP},
+\textsc{LCM Alliance LLP}, \textsc{Metastar Invest LLP}, and
+\textsc{Polux Management LP} --- the same four hub entities independently
+surfaced by fan-out, centrality, and pass-through analysis.
+
+\section{Data-quality checks}
+
+\code{src/ingestion/data\_quality.py} runs a registry of independent checks
+--- missing required fields, non-positive amounts, exact duplicate rows,
+malformed country codes (a \emph{format} check: not a 2-letter code and not
+an explicit ``UNKNOWN'' marker, deliberately not full ISO-3166 membership
+validation), and explicitly-invalid categorical values --- and ranks the
+resulting issues by how many rows they affect. Running it against the real
+data produced the corrupted-country-code and duplicate-row findings
+reported in Chapter~2, some of which (the 151 duplicate rows in particular)
+were not visible from a manual \code{value\_counts()} inspection.
+
+% =====================================================================
+\chapter{Design Patterns}
+\label{ch:patterns}
+% =====================================================================
+
+\section{Structural typing over inheritance}
+
+Three independent extensibility points in this codebase follow the same
+shape: a \code{typing.Protocol} describing a small interface, several
+concrete implementations as plain classes (no shared base class), and a
+registry list plus an aggregation function that iterates over it. New
+behaviour is added by writing one class and appending it to a list ---
+the aggregation logic never needs to change.
+
+\begin{lstlisting}[language=Python, caption={The \texttt{RiskSignal} protocol (\texttt{src/models/risk\_scoring.py})}]
+class RiskSignal(Protocol):
+    name: str
+    def compute(self, context: RiskContext) -> pd.Series: ...
+
+class FanOutSignal:
+    name = "fan_out"
+    def compute(self, context: RiskContext) -> pd.Series:
+        counterparties = context.raw_data.groupby(
+            context.source
+        )[context.target].nunique()
+        return percentile_rank(counterparties)
+
+DEFAULT_SIGNALS: Sequence[RiskSignal] = (
+    BetweennessSignal(), PageRankSignal(), PassThroughSignal(),
+    AmountDispersionSignal(), FanOutSignal(), AccountLifespanSignal(),
+)
+\end{lstlisting}
+
+The same pattern recurs twice more:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{\code{DataQualityCheck}} (\code{src/ingestion/data\_quality.py}):
+    \code{name}, \code{description}, \code{run(data) -> DataQualityIssue}.
+  \item \textbf{\code{Section}} (\code{src/viz/sections.py}): a self-contained
+    slice of the Dash UI --- \code{build\_stores()}, \code{build\_component()},
+    \code{register\_callbacks(app)}. Adding an analytics tab to the dashboard
+    means writing one \code{Section} class; \code{layout.py} and callback
+    registration iterate over a list and never change. When the data-quality
+    panel was added as the fifth section, \code{layout.py} required
+    \emph{zero} modifications --- confirmed by an empty \code{git diff}.
+\end{itemize}
+
+Each pattern is proven with a test that registers a brand-new
+implementation defined \emph{outside} the module under test and confirms it
+participates correctly with no special-casing --- the concrete evidence
+that the extensibility claim holds, not just an architectural aspiration.
+
+\section{Why not classic OOP for the UI}
+
+The Dash layer deliberately avoids stateful, class-instance-based UI
+objects. Dash applications are multi-user and stateless per request
+(a Flask app underneath); a class instance constructed once at startup and
+reused across requests \emph{is} shared mutable state across
+users/sessions --- precisely the anti-pattern that made the original
+\code{Session}/\code{Model}/\code{View} god-classes incorrect, not merely
+inelegant. All UI state that must persist lives in \code{dcc.Store}
+(client-side) or the database; every \code{Section} implementation is
+stateless and could be constructed fresh on every request without changing
+behaviour.
+
+% =====================================================================
+\chapter{API Reference}
+% =====================================================================
+
+All endpoints are served from \code{src/api/main.py}; interactive
+Swagger documentation is available at \code{/docs} once the server is
+running. Handlers that do CPU-bound pandas/NetworkX work are plain
+\code{def}s (not \code{async def}), so FastAPI dispatches them to a worker
+thread instead of blocking the event loop.
+
+\begin{longtable}{@{}p{1.8cm}p{4.3cm}p{8.5cm}@{}}
+\toprule
+\textbf{Method} & \textbf{Path} & \textbf{Description} \\
+\midrule
+\endhead
+GET & \code{/health} & Liveness check \\
+POST & \code{/pipeline/run} & (Re)build edge/node tables; returns run id and row counts \\
+GET & \code{/pipeline/runs} & Full pipeline run history \\
+GET & \code{/graph/summary} & Node/edge counts \\
+GET & \code{/graph/centrality} & Degree, or degree+PageRank+approx.\ betweenness if \code{extended=true} \\
+GET & \code{/graph/degree-flags} & Nodes above/below a degree threshold, styled for display \\
+GET & \code{/graph/communities} & Per-node Louvain community assignment \\
+GET & \code{/graph/communities/summary} & Community count and modularity \\
+GET & \code{/graph/top/\{node\}} & Top-$N$ counterparties, each expanded to their own top-$M$ \\
+GET & \code{/temporal/snapshots} & Node/edge/density per time window \\
+GET & \code{/temporal/pass-through} & Accounts flagged pass-through, by window \\
+GET & \code{/risk/scores} & Composite risk score with tunable per-signal weights \\
+GET & \code{/entities/duplicates} & Fuzzy-matched candidate duplicate names, for review \\
+GET & \code{/corridors/summary} & Transaction count/value by region-pair corridor \\
+GET & \code{/data-quality/report} & Ranked data-quality issues \\
+\bottomrule
+\end{longtable}
+
+Several endpoints (\code{/entities/duplicates}, \code{/corridors/summary},
+\code{/data-quality/report}) read raw transactions directly and therefore
+work \emph{before} \code{/pipeline/run} has ever been called; the
+\code{/graph/*} and \code{/risk/*} endpoints require it, and return a clear
+\code{404} with an explanatory message (via a \code{GraphNotBuiltError}
+exception handler) rather than a raw database error if it has not.
+
+% =====================================================================
+\chapter{The Dashboard}
+% =====================================================================
+
+The Dash application (\code{python -m src.viz.app}, Bootstrap Minty theme)
+is composed of five independent \code{Section}s, each a card or row on the
+page:
+
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Main graph} --- controls, the network visualisation
+    (node-link diagram, colourable by degree/community/risk score), and its
+    centrality and risk-score tables. Wrapped in \code{dcc.Loading} so a
+    multi-second computation shows a spinner rather than looking frozen.
+  \item \textbf{Temporal activity} --- a node/edge timeline chart across a
+    selectable window granularity, and the pass-through account table.
+  \item \textbf{Entity resolution} --- a similarity-threshold slider and the
+    candidate-duplicate table, explicitly labelled as requiring human
+    review.
+  \item \textbf{Jurisdiction corridors} --- the Sankey flow diagram with a
+    total-amount/transaction-count toggle.
+  \item \textbf{Data quality} --- the ranked issue table, with rows above
+    zero affected highlighted.
+\end{enumerate}
+
+All client-side state lives in named \code{dcc.Store} components (one or
+more per \code{Section}); callbacks are thin functions that call directly
+into \code{src.graphs}, \code{src.transforms}, and \code{src.models}, then
+reshape the result for the relevant Dash component --- no analytical logic
+is written inside a callback body.
+
+% =====================================================================
+\chapter{Testing, Linting, and Continuous Integration}
+% =====================================================================
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{188 tests} (\code{pytest}), mirroring \code{src/} 1:1,
+    covering pure transforms, graph algorithms, the risk-signal registry,
+    every API endpoint, and every Dash callback function directly (without
+    needing a running browser or Dash app instance).
+  \item \textbf{ruff} --- a deliberately scoped rule set
+    (\code{E, F, I, B}: pycodestyle, pyflakes, import sorting, bugbear).
+    \texttt{flake8-datetimez} is excluded (dates are naive by design,
+    matching the source data); \texttt{pyupgrade} is excluded as a pure
+    style choice that would touch nearly every file for no functional
+    benefit. \code{Depends()}/\code{Query()} as FastAPI default arguments
+    are explicitly whitelisted against the mutable-default-argument check.
+  \item \textbf{mypy} --- clean across all 120 source files in \code{src/}
+    and \code{tests/}, at \code{python\_version = "3.10"} (the declared
+    minimum).
+  \item \textbf{GitHub Actions} (\code{.github/workflows/ci.yml}) runs
+    ruff, mypy, and pytest on a matrix of Python 3.10 and 3.12 for every
+    push and pull request.
+\end{itemize}
+
+Setting up CI for the first time surfaced a real, previously-masked bug: a
+clean \code{pip install -e ".[dev]"} pulled a newer NetworkX release whose
+\code{pagerank} implementation hard-requires \texttt{scipy}, which was not
+a declared dependency and only worked locally because \texttt{scipy}
+happened to already be present as some other package's transitive
+dependency. It is now declared explicitly.
+
+% =====================================================================
+\chapter{Performance Considerations}
+\label{ch:performance}
+% =====================================================================
+
+Pure-Python NetworkX does not scale gracefully past a few thousand nodes for
+path-based algorithms. This was encountered directly: the initial
+implementation used an exact spring layout and exact betweenness centrality
+on every dashboard graph load, which together took over 90 seconds on the
+shipped 3{,}440-node graph --- with no progress indicator, indistinguishable
+from a hang.
+
+\begin{table}[h]
+\centering
+\caption{Measured cost of graph-layout algorithms on the shipped graph}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Layout} & \textbf{Time} \\
+\midrule
+Random & 0.00\,s \\
+Spectral & 0.25\,s \\
+Spring (force-directed) & 33.0\,s \\
+Kamada--Kawai & 132.1\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fix (documented in Chapter~\ref{ch:capabilities}) switched the default
+layout to spectral and betweenness centrality to random-sample
+approximation, bringing the full graph-load-and-analyse chain --- layout,
+centrality, community detection, and risk scoring together --- from over
+90 seconds down to approximately 5 seconds, and added a loading indicator
+so any future slow operation is visibly distinguishable from a frozen page.
+
+For substantially larger datasets, the documented scale path is: move
+CPU-bound graph algorithms to \texttt{igraph} or \texttt{graph-tool}, and
+consider a dedicated graph database (Neo4j, Memgraph) in place of rebuilding
+the graph from SQLite pivots on every load.
+
+% =====================================================================
+\chapter{Running the Application}
+% =====================================================================
+
+\begin{lstlisting}[language=bash, caption={Local setup}]
+# Install runtime + dev dependencies
+pip install -e ".[dev]"
+
+# Start the API (port 8000; docs at /docs)
+python3 -m uvicorn src.api.main:app --reload
+
+# Start the dashboard (port 8050), in a separate terminal
+python3 -m src.viz.app
+\end{lstlisting}
+
+Most views need the pipeline to have populated \code{edge\_data}/\code{node\_data}
+at least once: click \textbf{Run pipeline} then \textbf{Load graph} in the
+dashboard, or \code{POST /pipeline/run} via the API. The entity-resolution,
+corridors, and data-quality views work immediately, since they read raw
+transactions directly.
+
+\begin{lstlisting}[language=bash, caption={Quality gates (also run in CI)}]
+ruff check .
+mypy src/ tests/
+pytest -q
+\end{lstlisting}
+
+% =====================================================================
+\chapter{Known Limitations and Possible Future Work}
+% =====================================================================
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Versioned-table retention.} Every pipeline run keeps a full
+    snapshot indefinitely; a long-lived deployment would need a
+    retention/pruning policy.
+  \item \textbf{Country-code validation is format-only.} The malformed-code
+    check confirms a value \emph{looks like} a 2-letter code; it does not
+    validate against the actual ISO-3166 list, so a well-formed but
+    incorrect code would not be caught.
+  \item \textbf{\code{dash\_table.DataTable} deprecation.} Upstream Dash has
+    flagged the built-in \code{DataTable} for eventual removal in favour of
+    \code{dash-ag-grid}; functional today, worth revisiting.
+  \item \textbf{Scale ceiling.} NetworkX plus SQLite-backed pivots are
+    adequate at the current data volume but would need the migration path
+    described in Chapter~\ref{ch:performance} for a substantially larger transaction graph.
+  \item \textbf{Approximate risk-scoring is a heuristic, not a validated
+    model.} Every signal and weight is transparent and explainable by
+    design, but thresholds and weights should be reviewed by a domain
+    expert before being used for anything beyond triage.
+  \item \textbf{Entity resolution requires human confirmation.} Candidate
+    duplicate clusters are surfaced for review and are never automatically
+    merged into the graph, by design.
+\end{itemize}
+
+\end{document}
