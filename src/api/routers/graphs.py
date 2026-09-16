@@ -40,7 +40,9 @@ def get_summary(
 
 @router.get("/centrality", response_model=List[CentralityRecord])
 def get_centrality(
-    extended: bool = Query(False, description="Include betweenness/closeness/load/PageRank"),
+    extended: bool = Query(
+        False, description="Include degree/PageRank/approximate-betweenness centrality"
+    ),
     db_paths: DBPaths = Depends(get_db_paths),
     model_params: ModelParams = Depends(get_model_params),
 ) -> List[CentralityRecord]:

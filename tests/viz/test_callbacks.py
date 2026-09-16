@@ -31,13 +31,11 @@ def _store_data() -> dict:
         "centrality": [
             {
                 "NodeNames": "A", "Degree_Centrality_Nbrs": 1, "Degree_Centrality": 0.5,
-                "Betweenness_Centrality": 0.0, "Closeness_Centrality": 0.5,
-                "Load_Centrality": 0.0, "PageRank": 0.3,
+                "Betweenness_Centrality": 0.0, "PageRank": 0.3,
             },
             {
                 "NodeNames": "B", "Degree_Centrality_Nbrs": 2, "Degree_Centrality": 1.0,
-                "Betweenness_Centrality": 1.0, "Closeness_Centrality": 1.0,
-                "Load_Centrality": 1.0, "PageRank": 0.4,
+                "Betweenness_Centrality": 1.0, "PageRank": 0.4,
             },
         ],
     }
@@ -105,7 +103,7 @@ def test_render_centrality_table_basic_vs_extended():
 
     extended_rows, extended_cols = render_centrality_table(data, extended=True)
     assert "PageRank" in extended_rows[0]
-    assert len(extended_cols) == 7
+    assert len(extended_cols) == 5
 
 
 def test_render_centrality_table_without_data():

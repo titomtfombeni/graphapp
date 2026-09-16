@@ -36,7 +36,9 @@ def load_graph(run_clicks: Optional[int], load_clicks: Optional[int]) -> Tuple[O
     except GraphNotBuiltError as exc:
         return None, str(exc)
 
-    positions = graph_layout(graph, layout="spring")
+    # Spectral is O(V) and near-instant; spring's force simulation is O(V^2)
+    # per iteration and takes tens of seconds past a couple thousand nodes.
+    positions = graph_layout(graph, layout="spectral")
     degrees = dict(graph.degree())
     centrality = centrality_table(graph, extended=True)
     communities = detect_communities(graph)
@@ -115,10 +117,7 @@ def render_centrality_table(
         return [], []
 
     basic_cols = ["NodeNames", "Degree_Centrality_Nbrs"]
-    extended_cols = [
-        "Degree_Centrality", "Betweenness_Centrality", "Closeness_Centrality",
-        "Load_Centrality", "PageRank",
-    ]
+    extended_cols = ["Degree_Centrality", "Betweenness_Centrality", "PageRank"]
     columns = basic_cols + (extended_cols if extended else [])
 
     rows = [{col: record.get(col) for col in columns} for record in data["centrality"]]

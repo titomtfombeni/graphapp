@@ -28,8 +28,15 @@ def test_basic_centrality_reports_degree():
 def test_full_centrality_adds_extended_columns():
     graph = _star_graph()
     table = full_centrality(graph)
-    for col in ["Degree_Centrality", "Betweenness_Centrality", "Closeness_Centrality", "PageRank"]:
+    for col in ["Degree_Centrality", "Betweenness_Centrality", "PageRank"]:
         assert col in table.columns
+
+
+def test_full_centrality_betweenness_sample_size_caps_at_graph_size():
+    """A sample larger than the graph shouldn't error - k gets clamped."""
+    graph = _star_graph()
+    table = full_centrality(graph, betweenness_sample_size=10_000)
+    assert len(table) == graph.number_of_nodes()
 
 
 def test_centrality_table_extended_flag_actually_switches_output():

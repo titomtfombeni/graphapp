@@ -17,6 +17,8 @@ class CentralityRecord(BaseModel):
     degree: int
     degree_centrality: Optional[float] = None
     betweenness_centrality: Optional[float] = None
+    # No longer computed (dropped for speed - see src.graphs.centrality.full_centrality)
+    # but kept in the schema so existing consumers don't break; always null now.
     closeness_centrality: Optional[float] = None
     load_centrality: Optional[float] = None
     page_rank: Optional[float] = None

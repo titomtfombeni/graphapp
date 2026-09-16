@@ -64,11 +64,21 @@ class MainGraphSection:
         return [dcc.Store(id="graph-store")]
 
     def build_component(self) -> Component:
+        # dcc.Loading shows a spinner over its children for as long as any
+        # callback targeting one of their outputs is running - without it,
+        # a multi-second graph/centrality/risk computation looks identical
+        # to a frozen page.
         return dbc.Row(
             [
                 dbc.Col(controls_card(), width=12, lg=3),
-                dbc.Col([network_graph_card(), summary_card()], width=12, lg=6),
-                dbc.Col([centrality_table_card(), risk_table_card()], width=12, lg=3),
+                dbc.Col(
+                    dcc.Loading([network_graph_card(), summary_card()], type="circle"),
+                    width=12, lg=6,
+                ),
+                dbc.Col(
+                    dcc.Loading([centrality_table_card(), risk_table_card()], type="circle"),
+                    width=12, lg=3,
+                ),
             ],
             className="g-3",
         )
