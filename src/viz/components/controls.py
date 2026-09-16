@@ -25,7 +25,17 @@ def controls_card() -> dbc.Card:
                     min=1, max=10, step=1, value=1,
                     marks={i: str(i) for i in range(1, 11)},
                 ),
-                html.Label("Colour map", className="mt-4"),
+                html.Label("Colour nodes by", className="mt-4"),
+                dbc.RadioItems(
+                    id="colour-by-radio",
+                    options=[
+                        {"label": "Degree", "value": "degree"},
+                        {"label": "Community", "value": "community"},
+                    ],
+                    value="degree",
+                    inline=True,
+                ),
+                html.Label("Colour map", className="mt-3"),
                 dcc.Dropdown(
                     id="colourmap-dropdown",
                     options=_COLOURMAP_OPTIONS,

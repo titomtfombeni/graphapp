@@ -1,4 +1,10 @@
-from src.viz.callbacks import render_centrality_table, render_network_figure, render_summary
+from src.viz.callbacks import (
+    render_centrality_table,
+    render_network_figure,
+    render_pass_through_table,
+    render_summary,
+    render_timeline_figure,
+)
 
 
 def _store_data() -> dict:
@@ -7,6 +13,7 @@ def _store_data() -> dict:
         "edges": [["A", "B"], ["B", "C"]],
         "positions": {"A": [0.0, 0.0], "B": [1.0, 0.0], "C": [2.0, 0.0]},
         "degrees": {"A": 1, "B": 2, "C": 1},
+        "communities": {"A": 0, "B": 0, "C": 1},
         "centrality": [
             {
                 "NodeNames": "A", "Degree_Centrality_Nbrs": 1, "Degree_Centrality": 0.5,
@@ -23,14 +30,27 @@ def _store_data() -> dict:
 
 
 def test_render_network_figure_without_data_shows_placeholder():
-    figure = render_network_figure(None, threshold=1, colour_type="viridis")
+    figure = render_network_figure(None, threshold=1, colour_type="viridis", colour_by="degree")
     assert figure.layout.annotations[0].text == 'Click "Load graph" to begin'
 
 
 def test_render_network_figure_filters_by_threshold():
-    figure = render_network_figure(_store_data(), threshold=2, colour_type="viridis")
+    figure = render_network_figure(_store_data(), threshold=2, colour_type="viridis", colour_by="degree")
     node_trace = figure.data[1]
     assert list(node_trace.x) == [1.0]  # only B (degree 2) survives threshold=2
+
+
+def test_render_network_figure_colour_by_community_vs_degree():
+    data = _store_data()
+
+    by_degree = render_network_figure(data, threshold=1, colour_type="viridis", colour_by="degree")
+    by_community = render_network_figure(data, threshold=1, colour_type="viridis", colour_by="community")
+
+    # A and C both have degree 1 (same colour by degree) but different communities.
+    degree_colours = by_degree.data[1].marker.color
+    community_colours = by_community.data[1].marker.color
+    assert degree_colours[0] == degree_colours[2]  # A, C same colour by degree
+    assert community_colours[0] != community_colours[2]  # A, C differ by community
 
 
 def test_render_centrality_table_basic_vs_extended():
@@ -50,5 +70,33 @@ def test_render_centrality_table_without_data():
 
 
 def test_render_summary():
-    assert render_summary(_store_data()) == "3 nodes, 2 edges."
+    assert render_summary(_store_data()) == "3 nodes, 2 edges, 2 communities."
     assert render_summary(None) == "No graph loaded yet."
+
+
+def test_render_timeline_figure_without_data_shows_placeholder():
+    figure = render_timeline_figure(None)
+    assert figure.layout.annotations[0].text == 'Click "Load timeline"'
+
+
+def test_render_timeline_figure_with_data():
+    snapshots = [{"window": "2023-01", "node_count": 2, "edge_count": 1, "density": 1.0}]
+    figure = render_timeline_figure(snapshots)
+    assert len(figure.data) == 2
+
+
+def test_render_pass_through_table_without_data():
+    rows, columns = render_pass_through_table(None)
+    assert rows == []
+    assert [c["id"] for c in columns] == [
+        "window", "account", "inflow", "outflow", "pass_through_ratio",
+    ]
+
+
+def test_render_pass_through_table_with_data():
+    rows, columns = render_pass_through_table(
+        [{"window": "2023-01", "account": "B", "inflow": 100.0, "outflow": 100.0,
+          "pass_through_ratio": 1.0, "is_pass_through": True}]
+    )
+    assert rows[0]["account"] == "B"
+    assert "is_pass_through" not in rows[0]

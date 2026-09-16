@@ -46,6 +46,7 @@ class ModelParams(BaseSettings):
     calc_field: str = "amount_usd"
     sort_by: str = "count"
     nodes_col: str = "transactors"
+    date_field: str = "date"
     agg_list: List[str] = Field(
         default_factory=lambda: ["count", "sum", "mean", "median", "max", "std"]
     )

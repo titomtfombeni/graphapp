@@ -30,6 +30,17 @@ class DegreeFlagRecord(BaseModel):
     above_threshold: bool
 
 
+class CommunityRecord(BaseModel):
+    node: str
+    community: int
+    community_size: int
+
+
+class CommunitySummary(BaseModel):
+    community_count: int
+    modularity: float
+
+
 def centrality_records_from_frame(frame: pd.DataFrame) -> List[CentralityRecord]:
     return [
         CentralityRecord(
@@ -53,6 +64,17 @@ def degree_flag_records_from_frame(frame: pd.DataFrame) -> List[DegreeFlagRecord
             node_size=float(row["nodesizes"]),
             node_colour=row["nodecolours"],
             above_threshold=bool(row["positionflags"]),
+        )
+        for row in frame.to_dict(orient="records")
+    ]
+
+
+def community_records_from_frame(frame: pd.DataFrame) -> List[CommunityRecord]:
+    return [
+        CommunityRecord(
+            node=str(row["NodeNames"]),
+            community=int(row["Community"]),
+            community_size=int(row["CommunitySize"]),
         )
         for row in frame.to_dict(orient="records")
     ]

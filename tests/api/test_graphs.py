@@ -29,6 +29,14 @@ def test_graph_endpoints_require_pipeline_output(client, seeded_raw_data):
     assert top.status_code == 200
     assert isinstance(top.json(), list)
 
+    communities = client.get("/graph/communities")
+    assert communities.status_code == 200
+    assert {row["node"] for row in communities.json()} == {"A", "B", "C"}
+
+    community_summary = client.get("/graph/communities/summary")
+    assert community_summary.status_code == 200
+    assert community_summary.json()["community_count"] >= 1
+
 
 def test_graph_summary_without_pipeline_run_is_a_clear_error(client):
     response = client.get("/graph/summary")

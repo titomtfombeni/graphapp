@@ -4,4 +4,4 @@ def test_dash_app_builds_without_error():
     from src.viz.app import app
 
     assert app.layout is not None
-    assert len(app.callback_map) == 4
+    assert len(app.callback_map) == 7

@@ -1,6 +1,6 @@
 """Pure functions turning graph data into Plotly figures. No Dash here."""
 
-from typing import Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 import plotly.graph_objects as go
 
@@ -49,6 +49,26 @@ def build_network_figure(
         yaxis=dict(visible=False),
         margin=dict(l=10, r=10, t=10, b=10),
         plot_bgcolor="white",
+    )
+    return figure
+
+
+def build_timeline_figure(snapshots: Sequence[Dict[str, Any]]) -> go.Figure:
+    """A line chart of node/edge counts across time windows."""
+    windows = [row["window"] for row in snapshots]
+
+    figure = go.Figure()
+    figure.add_trace(
+        go.Scatter(x=windows, y=[row["node_count"] for row in snapshots], mode="lines+markers", name="Nodes")
+    )
+    figure.add_trace(
+        go.Scatter(x=windows, y=[row["edge_count"] for row in snapshots], mode="lines+markers", name="Edges")
+    )
+    figure.update_layout(
+        margin=dict(l=10, r=10, t=30, b=10),
+        legend=dict(orientation="h"),
+        xaxis_title="Time window",
+        yaxis_title="Count",
     )
     return figure
 

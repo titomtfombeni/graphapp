@@ -42,3 +42,17 @@ def seeded_raw_data(db_paths) -> pd.DataFrame:
     )
     sqlite_store.write_table(raw, db_paths.db_url, db_paths.raw_data_table)
     return raw
+
+
+@pytest.fixture
+def seeded_temporal_data(db_paths) -> pd.DataFrame:
+    raw = pd.DataFrame(
+        {
+            "payer": ["A", "B", "C"],
+            "beneficiary": ["B", "C", "D"],
+            "amount": [100.0, 100.0, 30.0],
+            "date": ["2023-01-05", "2023-01-06", "2023-02-15"],
+        }
+    )
+    sqlite_store.write_table(raw, db_paths.db_url, db_paths.raw_data_table)
+    return raw
