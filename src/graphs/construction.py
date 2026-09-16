@@ -14,7 +14,7 @@ def build_graph(
 ) -> nx.Graph:
     """Build an undirected graph, attaching every column of ``node_data`` and
     ``edge_data`` as node/edge attributes respectively."""
-    edge_pairs = list(zip(edge_data[source], edge_data[target]))
+    edge_pairs = list(zip(edge_data[source], edge_data[target], strict=True))
     edge_attrs = edge_data.set_index([source, target]).T.to_dict()
 
     graph = nx.Graph()

@@ -1,6 +1,11 @@
 import pandas as pd
 
-from src.viz.figures import build_corridor_sankey_figure, build_network_figure, build_timeline_figure, empty_figure
+from src.viz.figures import (
+    build_corridor_sankey_figure,
+    build_network_figure,
+    build_timeline_figure,
+    empty_figure,
+)
 
 
 def test_build_network_figure_has_edge_and_node_traces():
@@ -67,5 +72,6 @@ def test_build_corridor_sankey_figure_buckets_remainder_as_other():
 
 
 def test_build_corridor_sankey_figure_empty_input():
-    figure = build_corridor_sankey_figure(pd.DataFrame(columns=["source_region", "target_region", "total"]))
+    empty = pd.DataFrame(columns=["source_region", "target_region", "total"])
+    figure = build_corridor_sankey_figure(empty)
     assert figure.layout.annotations[0].text == "No corridor data"

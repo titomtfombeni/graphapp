@@ -13,8 +13,10 @@ def data_quality_card() -> dbc.Card:
                     "explicitly-invalid categories.",
                     className="text-muted small",
                 ),
-                dbc.Button("Run checks", id="run-data-quality-button", color="secondary", className="mb-3"),
-                dash_table.DataTable(
+                dbc.Button(
+                    "Run checks", id="run-data-quality-button", color="secondary", className="mb-3",
+                ),
+                dash_table.DataTable(  # type: ignore[attr-defined]
                     id="data-quality-table",
                     page_size=10,
                     sort_action="native",

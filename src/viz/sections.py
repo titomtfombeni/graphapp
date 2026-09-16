@@ -31,7 +31,11 @@ from src.viz.callbacks.graph import (
     render_risk_table,
     render_summary,
 )
-from src.viz.callbacks.temporal import load_timeline, render_pass_through_table, render_timeline_figure
+from src.viz.callbacks.temporal import (
+    load_timeline,
+    render_pass_through_table,
+    render_timeline_figure,
+)
 from src.viz.components.centrality_table import centrality_table_card
 from src.viz.components.controls import controls_card
 from src.viz.components.corridors import corridor_card

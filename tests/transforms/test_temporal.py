@@ -41,7 +41,9 @@ def _activity_data() -> pd.DataFrame:
 
 
 def test_account_activity_span_combines_source_and_target_roles():
-    activity = account_activity_span(_activity_data(), "payer", "beneficiary", "date").set_index("account")
+    activity = account_activity_span(
+        _activity_data(), "payer", "beneficiary", "date"
+    ).set_index("account")
 
     # A: transacts 2023-01-01 to 2023-06-01 as payer -> 151 days apart, 3 txns.
     assert activity.loc["A", "transaction_count"] == 3
@@ -51,14 +53,18 @@ def test_account_activity_span_combines_source_and_target_roles():
 
 
 def test_account_activity_span_single_day_gives_zero_lifespan_and_density_equals_count():
-    activity = account_activity_span(_activity_data(), "payer", "beneficiary", "date").set_index("account")
+    activity = account_activity_span(
+        _activity_data(), "payer", "beneficiary", "date"
+    ).set_index("account")
     # B only appears once, on a single day.
     assert activity.loc["B", "lifespan_days"] == 0
     assert activity.loc["B", "burst_density"] == 1.0
 
 
 def test_account_activity_span_burst_density_favours_concentrated_activity():
-    activity = account_activity_span(_activity_data(), "payer", "beneficiary", "date").set_index("account")
+    activity = account_activity_span(
+        _activity_data(), "payer", "beneficiary", "date"
+    ).set_index("account")
     # X receives on 2023-01-01 (from A and B) and 2023-01-02 (from A): 3 txns over 1 day span.
     assert activity.loc["X", "transaction_count"] == 3
     assert activity.loc["X", "lifespan_days"] == 1

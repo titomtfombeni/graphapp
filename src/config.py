@@ -25,6 +25,7 @@ class DBPaths(BaseSettings):
     raw_data_table: str = "amldata"
     edge_data_table: str = "edge_data"
     node_data_table: str = "node_data"
+    pipeline_runs_table: str = "pipeline_runs"
     max_rows: int = 10**16
 
     @property
@@ -59,7 +60,7 @@ class ModelParams(BaseSettings):
         default_factory=lambda: ["count", "sum", "mean", "median", "max", "std"]
     )
     sum_percentiles: List[float] = Field(
-        default_factory=lambda: [10, 25, 50, 75, 90, 95, 98, 99]
+        default_factory=lambda: [10.0, 25.0, 50.0, 75.0, 90.0, 95.0, 98.0, 99.0]
     )
     count_percentiles: List[float] = Field(
         default_factory=lambda: [50, 75, 95, 98, 99.5]

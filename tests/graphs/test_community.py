@@ -37,7 +37,8 @@ def test_community_sizes():
     assignment = detect_communities(graph)
     sizes = community_sizes(assignment)
     assert sum(sizes.values()) == graph.number_of_nodes()
-    assert set(sizes.values()) == {3, 3}
+    assert len(sizes) == 2  # two communities...
+    assert list(sizes.values()) == [3, 3]  # ...each of size 3
 
 
 def test_modularity_score_is_positive_for_clear_structure():

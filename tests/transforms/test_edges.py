@@ -1,7 +1,13 @@
 import pandas as pd
 
 from src.config import ModelParams
-from src.transforms.edges import add_summary_stats, build_edge_table, get_edge_stats, group_values, pivot_edges
+from src.transforms.edges import (
+    add_summary_stats,
+    build_edge_table,
+    get_edge_stats,
+    group_values,
+    pivot_edges,
+)
 
 
 def _raw_data() -> pd.DataFrame:

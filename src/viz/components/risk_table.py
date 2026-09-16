@@ -12,7 +12,7 @@ def risk_table_card() -> dbc.Card:
                     "See /risk/scores for tunable weights.",
                     className="text-muted small",
                 ),
-                dash_table.DataTable(
+                dash_table.DataTable(  # type: ignore[attr-defined]
                     id="risk-table",
                     page_size=10,
                     sort_action="native",

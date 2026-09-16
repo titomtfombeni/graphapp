@@ -49,7 +49,7 @@ def load_graph(run_clicks: Optional[int], load_clicks: Optional[int]) -> Tuple[O
         "degrees": degrees,
         "communities": communities,
         "centrality": centrality.to_dict(orient="records"),
-        "risk": dict(zip(risk_table["account"], risk_table["risk_score"])),
+        "risk": dict(zip(risk_table["account"], risk_table["risk_score"], strict=True)),
         "risk_table": risk_table.to_dict(orient="records"),
     }
     status = (

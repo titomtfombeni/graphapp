@@ -7,7 +7,7 @@ def centrality_table_card() -> dbc.Card:
         dbc.CardBody(
             [
                 html.H5("Centrality"),
-                dash_table.DataTable(
+                dash_table.DataTable(  # type: ignore[attr-defined]
                     id="centrality-table",
                     page_size=10,
                     sort_action="native",

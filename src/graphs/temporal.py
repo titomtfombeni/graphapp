@@ -50,9 +50,8 @@ def snapshot_summary_table(graphs: Dict[str, nx.Graph]) -> pd.DataFrame:
         }
         for label, graph in graphs.items()
     ]
-    return pd.DataFrame(rows, columns=["window", "node_count", "edge_count", "density"]).sort_values(
-        "window"
-    ).reset_index(drop=True)
+    columns = ["window", "node_count", "edge_count", "density"]
+    return pd.DataFrame(rows, columns=columns).sort_values("window").reset_index(drop=True)
 
 
 def detect_pass_through_accounts(

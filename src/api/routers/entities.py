@@ -17,7 +17,9 @@ router = APIRouter(prefix="/entities", tags=["entities"])
 # candidates are for a human to confirm, never auto-merged.
 @router.get("/duplicates", response_model=List[DuplicateCandidate])
 def get_duplicate_candidates(
-    threshold: float = Query(90.0, ge=0, le=100, description="Minimum name-similarity score (0-100)"),
+    threshold: float = Query(
+        90.0, ge=0, le=100, description="Minimum name-similarity score (0-100)"
+    ),
     db_paths: DBPaths = Depends(get_db_paths),
     model_params: ModelParams = Depends(get_model_params),
 ) -> List[DuplicateCandidate]:
@@ -31,6 +33,8 @@ def get_duplicate_candidates(
 
     frequencies = name_transaction_counts(raw_data, model_params.source, model_params.target)
     with_canonical = choose_canonical_names(clustered, frequencies)
-    with_canonical["transaction_count"] = with_canonical["name"].map(frequencies).fillna(0).astype(int)
+    with_canonical["transaction_count"] = (
+        with_canonical["name"].map(frequencies).fillna(0).astype(int)
+    )
 
     return duplicate_candidates_from_frame(with_canonical)

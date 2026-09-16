@@ -49,7 +49,9 @@ def test_render_network_figure_without_data_shows_placeholder():
 
 
 def test_render_network_figure_filters_by_threshold():
-    figure = render_network_figure(_store_data(), threshold=2, colour_type="viridis", colour_by="degree")
+    figure = render_network_figure(
+        _store_data(), threshold=2, colour_type="viridis", colour_by="degree"
+    )
     node_trace = figure.data[1]
     assert list(node_trace.x) == [1.0]  # only B (degree 2) survives threshold=2
 
@@ -58,7 +60,9 @@ def test_render_network_figure_colour_by_community_vs_degree():
     data = _store_data()
 
     by_degree = render_network_figure(data, threshold=1, colour_type="viridis", colour_by="degree")
-    by_community = render_network_figure(data, threshold=1, colour_type="viridis", colour_by="community")
+    by_community = render_network_figure(
+        data, threshold=1, colour_type="viridis", colour_by="community"
+    )
 
     # A and C both have degree 1 (same colour by degree) but different communities.
     degree_colours = by_degree.data[1].marker.color

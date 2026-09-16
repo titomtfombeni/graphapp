@@ -33,7 +33,9 @@ def split_into_windows(
     return dict(sorted(windows.items()))
 
 
-def account_activity_span(data: pd.DataFrame, source: str, target: str, date_field: str) -> pd.DataFrame:
+def account_activity_span(
+    data: pd.DataFrame, source: str, target: str, date_field: str
+) -> pd.DataFrame:
     """First/last activity date, transaction count, and burst density
     (transactions per active day) for every account - combining its
     activity as both source and target.

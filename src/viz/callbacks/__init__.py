@@ -15,7 +15,11 @@ from src.viz.callbacks.graph import (
     render_risk_table,
     render_summary,
 )
-from src.viz.callbacks.temporal import load_timeline, render_pass_through_table, render_timeline_figure
+from src.viz.callbacks.temporal import (
+    load_timeline,
+    render_pass_through_table,
+    render_timeline_figure,
+)
 
 __all__ = [
     "load_graph",

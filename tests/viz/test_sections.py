@@ -34,7 +34,8 @@ def test_section_store_ids_are_globally_unique():
 def test_sections_list_contains_one_of_each_built_in_section():
     types = {type(section) for section in SECTIONS}
     assert types == {
-        MainGraphSection, TemporalSection, EntityResolutionSection, CorridorSection, DataQualitySection,
+        MainGraphSection, TemporalSection, EntityResolutionSection,
+        CorridorSection, DataQualitySection,
     }
 
 

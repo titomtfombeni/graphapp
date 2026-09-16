@@ -38,7 +38,9 @@ def _assignment_to_partition(assignment: Dict[Any, int]) -> List[Set[Any]]:
     return list(partition.values())
 
 
-def modularity_score(graph: nx.Graph, assignment: Dict[Any, int], weight: Optional[str] = None) -> float:
+def modularity_score(
+    graph: nx.Graph, assignment: Dict[Any, int], weight: Optional[str] = None
+) -> float:
     """How much denser the detected communities are than random chance
     would predict; roughly 0.3+ indicates meaningful community structure."""
     return nx.algorithms.community.modularity(

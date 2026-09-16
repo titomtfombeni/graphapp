@@ -1,6 +1,11 @@
 import networkx as nx
 
-from src.graphs.centrality import basic_centrality, centrality_table, full_centrality, node_degree_table
+from src.graphs.centrality import (
+    basic_centrality,
+    centrality_table,
+    full_centrality,
+    node_degree_table,
+)
 
 
 def _star_graph() -> nx.Graph:

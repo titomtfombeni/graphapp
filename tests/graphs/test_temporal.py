@@ -87,7 +87,9 @@ def test_detect_pass_through_accounts_respects_tolerance():
 def test_pass_through_history_includes_unflagged_rows_and_window_labels():
     windows = {
         # B is a perfect pass-through in January...
-        "2023-01": pd.DataFrame({"payer": ["A", "B"], "beneficiary": ["B", "C"], "amount": [100.0, 100.0]}),
+        "2023-01": pd.DataFrame(
+            {"payer": ["A", "B"], "beneficiary": ["B", "C"], "amount": [100.0, 100.0]}
+        ),
         # ...but only sends in February, no matching inflow.
         "2023-02": pd.DataFrame({"payer": ["B"], "beneficiary": ["D"], "amount": [50.0]}),
     }

@@ -14,7 +14,9 @@ class DataQualityIssueRecord(BaseModel):
     examples: List[str]
 
 
-def data_quality_records_from_issues(issues: List[DataQualityIssue]) -> List[DataQualityIssueRecord]:
+def data_quality_records_from_issues(
+    issues: List[DataQualityIssue],
+) -> List[DataQualityIssueRecord]:
     return [
         DataQualityIssueRecord(
             check_name=issue.check_name,

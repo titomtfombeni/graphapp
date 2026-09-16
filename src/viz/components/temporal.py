@@ -20,7 +20,7 @@ def temporal_card() -> dbc.Card:
                     [
                         dbc.Col(
                             dcc.Dropdown(
-                                id="window-dropdown", options=_WINDOW_OPTIONS,
+                                id="window-dropdown", options=_WINDOW_OPTIONS,  # type: ignore[arg-type]
                                 value="M", clearable=False,
                             ),
                             width=12, md=4,
@@ -39,8 +39,10 @@ def temporal_card() -> dbc.Card:
                     figure=empty_figure('Click "Load timeline"'),
                     style={"height": "300px"},
                 ),
-                html.H6("Pass-through accounts (inflow ≈ outflow within a window)", className="mt-3"),
-                dash_table.DataTable(
+                html.H6(
+                    "Pass-through accounts (inflow ≈ outflow within a window)", className="mt-3",
+                ),
+                dash_table.DataTable(  # type: ignore[attr-defined]
                     id="pass-through-table",
                     page_size=5,
                     sort_action="native",

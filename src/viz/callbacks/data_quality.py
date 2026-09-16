@@ -6,7 +6,9 @@ from src.ingestion import sqlite_store
 from src.ingestion.data_quality import default_checks, run_data_quality_report
 from src.viz.callbacks.shared import get_settings
 
-_COLUMNS = ["check_name", "description", "affected_rows", "total_rows", "affected_fraction", "examples"]
+_COLUMNS = [
+    "check_name", "description", "affected_rows", "total_rows", "affected_fraction", "examples",
+]
 
 
 def load_data_quality_report(n_clicks: Optional[int]) -> List[dict]:

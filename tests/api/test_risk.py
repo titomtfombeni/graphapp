@@ -96,7 +96,8 @@ def test_risk_scores_zero_weight_on_everything_but_pass_through(client, seeded_t
         "/risk/scores",
         params={
             "betweenness_weight": 0, "pagerank_weight": 0, "amount_dispersion_weight": 0,
-            "fan_out_weight": 0, "lifespan_burst_weight": 0, "pass_through_weight": 1, "window": "M",
+            "fan_out_weight": 0, "lifespan_burst_weight": 0, "pass_through_weight": 1,
+            "window": "M",
         },
     )
     assert response.status_code == 200

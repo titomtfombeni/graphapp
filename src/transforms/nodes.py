@@ -17,7 +17,9 @@ _STAT_FUNCTIONS = [
 _STAT_NAMES = ["count", "sum", "mean", "median", "max", "std", "cov"]
 
 
-def _grouped_stats(raw_data: pd.DataFrame, params: ModelParams, group_col: str, suffix: str) -> pd.DataFrame:
+def _grouped_stats(
+    raw_data: pd.DataFrame, params: ModelParams, group_col: str, suffix: str
+) -> pd.DataFrame:
     grouped = raw_data.groupby(group_col)[params.calc_field].agg(_STAT_FUNCTIONS).reset_index()
     grouped.columns = [params.nodes_col] + [f"{name}_{suffix}" for name in _STAT_NAMES]
     return grouped

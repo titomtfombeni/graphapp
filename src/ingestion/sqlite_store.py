@@ -65,3 +65,15 @@ def write_table(dataframe: pd.DataFrame, db_path: Path, table_name: str) -> None
     with sqlite3.connect(db_path, timeout=_CONNECT_TIMEOUT_SECONDS) as conn:
         dataframe.to_sql(table_name, conn, if_exists="replace", index=False)
     logger.info("Wrote %d rows to table %s", len(dataframe), table_name)
+
+
+def append_table(dataframe: pd.DataFrame, db_path: Path, table_name: str) -> None:
+    """Append rows to ``table_name``, creating it if it doesn't exist yet.
+
+    Unlike ``write_table``, this never discards existing rows - for audit
+    logs (e.g. pipeline run history) where overwriting would lose history.
+    """
+    table_name = _validate_table_name(table_name)
+    with sqlite3.connect(db_path, timeout=_CONNECT_TIMEOUT_SECONDS) as conn:
+        dataframe.to_sql(table_name, conn, if_exists="append", index=False)
+    logger.info("Appended %d rows to table %s", len(dataframe), table_name)

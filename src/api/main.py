@@ -4,8 +4,20 @@ lives here."""
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from src.api.routers import corridors, data_quality, entities, graphs, health, pipeline, risk, temporal
+from src.api.routers import (
+    corridors,
+    data_quality,
+    entities,
+    graphs,
+    health,
+    pipeline,
+    risk,
+    temporal,
+)
 from src.graphs.loading import GraphNotBuiltError
+from src.logging_config import configure_logging
+
+configure_logging()
 
 app = FastAPI(title="Graph Analytics API", version="0.1.0")
 

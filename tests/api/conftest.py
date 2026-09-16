@@ -1,3 +1,5 @@
+from typing import Iterator
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -22,7 +24,7 @@ def model_params() -> ModelParams:
 
 
 @pytest.fixture
-def client(db_paths, model_params) -> TestClient:
+def client(db_paths, model_params) -> Iterator[TestClient]:
     app.dependency_overrides[get_db_paths] = lambda: db_paths
     app.dependency_overrides[get_model_params] = lambda: model_params
     try:

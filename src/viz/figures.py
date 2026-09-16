@@ -1,6 +1,6 @@
 """Pure functions turning graph data into Plotly figures. No Dash here."""
 
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -17,8 +17,10 @@ def build_network_figure(
     hover_text: Dict[str, str],
 ) -> go.Figure:
     """A 2D node-link diagram: grey edge lines under a coloured/sized node scatter."""
-    edge_x: List[float] = []
-    edge_y: List[float] = []
+    # None between each pair breaks the line so consecutive edges don't
+    # visually connect to each other within the single Scatter trace.
+    edge_x: List[Optional[float]] = []
+    edge_y: List[Optional[float]] = []
     for src, tgt in edges:
         x0, y0 = positions[src]
         x1, y1 = positions[tgt]
@@ -58,13 +60,12 @@ def build_timeline_figure(snapshots: Sequence[Dict[str, Any]]) -> go.Figure:
     """A line chart of node/edge counts across time windows."""
     windows = [row["window"] for row in snapshots]
 
+    node_counts = [row["node_count"] for row in snapshots]
+    edge_counts = [row["edge_count"] for row in snapshots]
+
     figure = go.Figure()
-    figure.add_trace(
-        go.Scatter(x=windows, y=[row["node_count"] for row in snapshots], mode="lines+markers", name="Nodes")
-    )
-    figure.add_trace(
-        go.Scatter(x=windows, y=[row["edge_count"] for row in snapshots], mode="lines+markers", name="Edges")
-    )
+    figure.add_trace(go.Scatter(x=windows, y=node_counts, mode="lines+markers", name="Nodes"))
+    figure.add_trace(go.Scatter(x=windows, y=edge_counts, mode="lines+markers", name="Edges"))
     figure.update_layout(
         margin=dict(l=10, r=10, t=30, b=10),
         legend=dict(orientation="h"),

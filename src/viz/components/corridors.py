@@ -19,7 +19,7 @@ def corridor_card() -> dbc.Card:
                         dbc.Col(
                             dcc.RadioItems(
                                 id="corridor-value-radio",
-                                options=[
+                                options=[  # type: ignore[arg-type]
                                     {"label": "Total amount", "value": "total"},
                                     {"label": "Transaction count", "value": "count"},
                                 ],

@@ -36,3 +36,27 @@ def test_rejects_unsafe_table_names(tmp_path):
     db_path = tmp_path / "test.db"
     with pytest.raises(ValueError):
         sqlite_store.read_table(db_path, "mytable; DROP TABLE mytable;--")
+
+
+def test_append_table_creates_table_on_first_call(tmp_path):
+    db_path = tmp_path / "test.db"
+    df = pd.DataFrame({"a": [1], "b": ["x"]})
+    sqlite_store.append_table(df, db_path, "mytable")
+
+    result = sqlite_store.read_table(db_path, "mytable")
+    pd.testing.assert_frame_equal(result, df)
+
+
+def test_append_table_adds_to_existing_rows_rather_than_replacing(tmp_path):
+    db_path = tmp_path / "test.db"
+    sqlite_store.append_table(pd.DataFrame({"a": [1]}), db_path, "mytable")
+    sqlite_store.append_table(pd.DataFrame({"a": [2]}), db_path, "mytable")
+
+    result = sqlite_store.read_table(db_path, "mytable")
+    assert list(result["a"]) == [1, 2]
+
+
+def test_append_table_rejects_unsafe_table_names(tmp_path):
+    db_path = tmp_path / "test.db"
+    with pytest.raises(ValueError):
+        sqlite_store.append_table(pd.DataFrame({"a": [1]}), db_path, "bad; DROP TABLE x;--")

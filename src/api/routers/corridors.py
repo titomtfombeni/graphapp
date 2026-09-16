@@ -15,7 +15,9 @@ router = APIRouter(prefix="/corridors", tags=["corridors"])
 # Reads raw transactions directly, so this works even before /pipeline/run.
 @router.get("/summary", response_model=List[CorridorRecord])
 def get_corridor_summary(
-    top_n: Optional[int] = Query(None, ge=1, description="Limit to the top N corridors by total amount"),
+    top_n: Optional[int] = Query(
+        None, ge=1, description="Limit to the top N corridors by total amount"
+    ),
     db_paths: DBPaths = Depends(get_db_paths),
     model_params: ModelParams = Depends(get_model_params),
 ) -> List[CorridorRecord]:

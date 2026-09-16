@@ -7,6 +7,7 @@ dependencies = [
     "pandas>=2.2",
     "numpy>=1.26",
     "networkx>=3.2",
+    "scipy>=1.11",
     "matplotlib>=3.8",
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
@@ -31,6 +32,22 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+# Pragmatic baseline: pycodestyle + pyflakes + import sorting + bugbear.
+# Deliberately excludes flake8-datetimez (DTZ) - dates here are naive by
+# design, matching the source data's date-only, timezone-less format.
+# Deliberately excludes pyupgrade (UP) - List/Dict/Optional vs. list/dict/X|None
+# is a style choice, not a correctness issue, and switching would touch
+# nearly every file for no functional benefit; revisit if the codebase
+# standardises on it later.
+select = ["E", "F", "I", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Depends()/Query() as a default argument is FastAPI's own idiomatic
+# dependency-injection pattern, not the mutable-default-argument bug B008
+# exists to catch.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body"]
 
 [tool.mypy]
 python_version = "3.10"

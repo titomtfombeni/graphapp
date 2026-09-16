@@ -31,7 +31,9 @@ def get_risk_scores(
     amount_dispersion_weight: float = Query(1.0, ge=0),
     fan_out_weight: float = Query(1.0, ge=0),
     lifespan_burst_weight: float = Query(1.0, ge=0),
-    top_n: Optional[int] = Query(None, ge=1, description="Limit to the top N highest-risk accounts"),
+    top_n: Optional[int] = Query(
+        None, ge=1, description="Limit to the top N highest-risk accounts"
+    ),
     db_paths: DBPaths = Depends(get_db_paths),
     model_params: ModelParams = Depends(get_model_params),
 ) -> List[RiskRecord]:

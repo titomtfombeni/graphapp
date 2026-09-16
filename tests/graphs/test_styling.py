@@ -51,7 +51,9 @@ def test_flag_by_degree_filters_subgraph_when_requested():
 def test_flag_by_degree_uses_colormap_when_colour_type_given():
     graph = _star_graph()
     _, colormap, _ = flag_by_degree(graph, colour_type="viridis")
-    assert colormap is get_cmap("viridis")
+    # plt.colormaps[name] returns a fresh instance per lookup (unlike the
+    # old plt.cm.<name> singleton attribute) - compare by name, not identity.
+    assert colormap.name == get_cmap("viridis").name
 
 
 def test_colour_scale_by_value_spans_min_to_max():

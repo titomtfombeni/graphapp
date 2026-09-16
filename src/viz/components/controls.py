@@ -39,7 +39,7 @@ def controls_card() -> dbc.Card:
                 html.Label("Colour map", className="mt-3"),
                 dcc.Dropdown(
                     id="colourmap-dropdown",
-                    options=_COLOURMAP_OPTIONS,
+                    options=_COLOURMAP_OPTIONS,  # type: ignore[arg-type]
                     value="viridis",
                     clearable=False,
                 ),

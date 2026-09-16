@@ -13,21 +13,24 @@ _LOW_DEGREE_COLOUR = "#5D69B1"
 _HIGH_DEGREE_COLOUR = "#DE425B"
 
 _COLORMAPS = {
-    "tab20b": plt.cm.tab20b,
-    "viridis": plt.cm.viridis,
-    "YlGn": plt.cm.YlGn,
-    "summer": plt.cm.summer,
-    "Greens": plt.cm.Greens_r,
-    "tab20": plt.cm.tab20,
-    "set1": plt.cm.Set1,
-    "dark": plt.cm.Dark2,
-    "accent": plt.cm.Accent,
-    "brg": plt.cm.brg,
+    "tab20b": "tab20b",
+    "viridis": "viridis",
+    "YlGn": "YlGn",
+    "summer": "summer",
+    "Greens": "Greens_r",
+    "tab20": "tab20",
+    "set1": "Set1",
+    "dark": "Dark2",
+    "accent": "Accent",
+    "brg": "brg",
 }
 
 
 def get_cmap(colour_type: str = "tab20b"):
-    return _COLORMAPS.get(colour_type, plt.cm.tab20b)
+    # plt.colormaps[name] is the modern (matplotlib >=3.5), properly-typed
+    # way to look up a colormap by name - plt.cm.<name> attribute access is
+    # deprecated and untyped (mypy can't see those dynamically-added attrs).
+    return plt.colormaps[_COLORMAPS.get(colour_type, "tab20b")]
 
 
 def available_colourmaps() -> list:

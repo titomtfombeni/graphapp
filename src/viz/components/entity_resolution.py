@@ -34,7 +34,7 @@ def entity_resolution_card() -> dbc.Card:
                     ],
                     className="mb-3 g-2",
                 ),
-                dash_table.DataTable(
+                dash_table.DataTable(  # type: ignore[attr-defined]
                     id="duplicates-table",
                     page_size=10,
                     sort_action="native",
