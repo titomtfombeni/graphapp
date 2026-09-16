@@ -3,6 +3,12 @@ import pytest
 from pydantic import ValidationError
 
 from src.models.risk_scoring import (
+    AmountDispersionSignal,
+    BetweennessSignal,
+    FanOutSignal,
+    PageRankSignal,
+    PassThroughSignal,
+    RiskContext,
     RiskWeights,
     compute_risk_scores,
     pass_through_frequency,
@@ -34,6 +40,30 @@ def _pass_through_history() -> pd.DataFrame:
     )
 
 
+def _raw_data() -> pd.DataFrame:
+    # A pays 3 distinct counterparties; B pays 1; C never pays (only receives).
+    return pd.DataFrame(
+        {
+            "payer": ["A", "A", "A", "B"],
+            "beneficiary": ["X", "Y", "Z", "X"],
+        }
+    )
+
+
+def _context(**overrides) -> RiskContext:
+    defaults = dict(
+        centrality_table=_centrality_table(),
+        node_table=_node_table(),
+        pass_through_history=_pass_through_history(),
+        nodes_col="account",
+        source="payer",
+        target="beneficiary",
+        raw_data=_raw_data(),
+    )
+    defaults.update(overrides)
+    return RiskContext(**defaults)
+
+
 def test_percentile_rank_orders_values_into_zero_to_one():
     ranks = percentile_rank(pd.Series([10, 30, 20]))
     assert list(ranks) == [1 / 3, 1.0, 2 / 3]
@@ -58,56 +88,89 @@ def test_pass_through_frequency_empty_history():
     assert pass_through_frequency(pd.DataFrame()).empty
 
 
-def test_risk_weights_normalised_sums_to_one():
-    weights = RiskWeights(betweenness=2, pagerank=2, pass_through=0, amount_dispersion=0)
-    normalised = weights.normalised()
-    assert normalised == {
-        "betweenness": 0.5, "pagerank": 0.5, "pass_through": 0.0, "amount_dispersion": 0.0,
-    }
-    assert sum(normalised.values()) == 1.0
-
-
-def test_risk_weights_all_zero_raises():
-    weights = RiskWeights(betweenness=0, pagerank=0, pass_through=0, amount_dispersion=0)
-    with pytest.raises(ValueError):
-        weights.normalised()
+def test_risk_weights_defaults_to_one_for_unspecified_signals():
+    weights = RiskWeights()
+    assert weights.weight_for("betweenness") == 1.0
+    assert weights.weight_for("anything_unregistered") == 1.0
 
 
 def test_risk_weights_rejects_negative():
     with pytest.raises(ValidationError):
-        RiskWeights(betweenness=-1)
+        RiskWeights(weights={"betweenness": -1})
+
+
+def test_individual_signals_compute_expected_scores():
+    context = _context()
+    assert list(BetweennessSignal().compute(context)) == [1 / 3, 2 / 3, 1.0]
+    assert list(PageRankSignal().compute(context)) == [1 / 3, 2 / 3, 1.0]
+    assert list(AmountDispersionSignal().compute(context)) == [1 / 3, 2 / 3, 1.0]
+    assert PassThroughSignal().compute(context)["B"] == 1.0
+
+
+def test_fan_out_signal_ranks_by_distinct_counterparties():
+    context = _context()
+    fan_out = FanOutSignal().compute(context)
+    # A pays 3 distinct counterparties, B pays 1 -> A ranks higher.
+    assert fan_out["A"] > fan_out["B"]
+
+
+def test_fan_out_signal_without_raw_data_is_empty():
+    context = _context(raw_data=None)
+    assert FanOutSignal().compute(context).empty
+
+
+def test_amount_dispersion_signal_missing_cov_column():
+    context = _context(node_table=pd.DataFrame({"account": ["A", "B", "C"]}))
+    assert AmountDispersionSignal().compute(context).empty
+
+
+def test_compute_risk_scores_default_signals_produce_expected_columns():
+    scores = compute_risk_scores(_context())
+    expected_columns = {
+        "account", "betweenness_score", "pagerank_score", "pass_through_score",
+        "amount_dispersion_score", "fan_out_score", "risk_score",
+    }
+    assert set(scores.columns) == expected_columns
+    assert scores["risk_score"].is_monotonic_decreasing
 
 
 def test_compute_risk_scores_all_weight_on_pass_through_matches_frequency_ranking():
-    weights = RiskWeights(betweenness=0, pagerank=0, pass_through=1, amount_dispersion=0)
-    scores = compute_risk_scores(
-        _centrality_table(), _node_table(), _pass_through_history(), "account", weights
-    ).set_index("account")
+    weights = RiskWeights(weights={"pass_through": 1.0})
+    signals = [PassThroughSignal()]
+    scores = compute_risk_scores(_context(), signals=signals, weights=weights).set_index("account")
 
     assert scores.loc["B", "risk_score"] == 1.0
     assert scores.loc["A", "risk_score"] == 0.0
     assert scores.loc["C", "risk_score"] == 0.0
 
 
-def test_compute_risk_scores_all_weight_on_betweenness_matches_centrality_ranking():
-    weights = RiskWeights(betweenness=1, pagerank=0, pass_through=0, amount_dispersion=0)
+def test_compute_risk_scores_requires_at_least_one_signal():
+    with pytest.raises(ValueError):
+        compute_risk_scores(_context(), signals=[])
+
+
+def test_compute_risk_scores_requires_positive_total_weight():
+    weights = RiskWeights(weights={"betweenness": 0})
+    with pytest.raises(ValueError):
+        compute_risk_scores(_context(), signals=[BetweennessSignal()], weights=weights)
+
+
+def test_compute_risk_scores_with_a_custom_registered_signal():
+    """Extensibility check: a brand-new signal, defined entirely outside
+    src/models/risk_scoring.py, plugs in without touching compute_risk_scores."""
+
+    class AlwaysMaximalForB:
+        name = "custom_flag"
+
+        def compute(self, context: RiskContext) -> pd.Series:
+            return pd.Series({"A": 0.0, "B": 1.0, "C": 0.0})
+
     scores = compute_risk_scores(
-        _centrality_table(), _node_table(), _pass_through_history(), "account", weights
+        _context(),
+        signals=[BetweennessSignal(), AlwaysMaximalForB()],
+        weights=RiskWeights(weights={"betweenness": 0, "custom_flag": 1}),
     ).set_index("account")
 
-    assert scores.loc["C", "risk_score"] > scores.loc["B", "risk_score"] > scores.loc["A", "risk_score"]
-
-
-def test_compute_risk_scores_missing_cov_column_defaults_to_zero_dispersion():
-    node_table_without_cov = pd.DataFrame({"account": ["A", "B", "C"]})
-    scores = compute_risk_scores(
-        _centrality_table(), node_table_without_cov, _pass_through_history(), "account"
-    )
-    assert (scores["amount_dispersion_score"] == 0.0).all()
-
-
-def test_compute_risk_scores_is_sorted_descending():
-    scores = compute_risk_scores(
-        _centrality_table(), _node_table(), _pass_through_history(), "account"
-    )
-    assert scores["risk_score"].is_monotonic_decreasing
+    assert "custom_flag_score" in scores.columns
+    assert scores.loc["B", "risk_score"] == 1.0
+    assert scores.loc["A", "risk_score"] == 0.0

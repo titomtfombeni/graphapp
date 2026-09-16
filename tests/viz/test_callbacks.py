@@ -19,11 +19,11 @@ def _store_data() -> dict:
         "risk_table": [
             {
                 "account": "B", "risk_score": 0.9, "betweenness_score": 1.0,
-                "pagerank_score": 1.0, "pass_through_score": 0.8,
+                "pagerank_score": 1.0, "pass_through_score": 0.8, "fan_out_score": 0.5,
             },
             {
                 "account": "C", "risk_score": 0.2, "betweenness_score": 0.2,
-                "pagerank_score": 0.2, "pass_through_score": 0.0,
+                "pagerank_score": 0.2, "pass_through_score": 0.0, "fan_out_score": 0.1,
             },
         ],
         "centrality": [
@@ -79,7 +79,8 @@ def test_render_risk_table_without_data():
     rows, columns = render_risk_table(None)
     assert rows == []
     assert [c["id"] for c in columns] == [
-        "account", "risk_score", "betweenness_score", "pagerank_score", "pass_through_score",
+        "account", "risk_score", "betweenness_score", "pagerank_score",
+        "pass_through_score", "fan_out_score",
     ]
 
 

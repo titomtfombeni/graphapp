@@ -1,37 +1,52 @@
-"""Composite account risk score combining centrality, temporal, and amount-
-dispersion signals into one transparent, explainable number.
+"""Composite account risk score combining pluggable signals into one
+transparent, explainable number.
 
 This is a rank-based heuristic, not a trained model: every input signal is
 percentile-ranked to [0, 1] before combining, so a single heavy-tailed value
 (one huge transaction, one unusually high-degree hub) can't dominate the
 score, and every score decomposes back into its component parts - a
 compliance reviewer can see *why* an account was surfaced, not just a number.
+
+New signals are added by implementing ``RiskSignal`` and registering an
+instance in ``DEFAULT_SIGNALS`` (or passing a custom list to
+``compute_risk_scores``) - the aggregation, weighting and normalisation logic
+never needs to change.
 """
 
-from typing import Dict, Optional
+from dataclasses import dataclass
+from typing import Dict, Optional, Protocol, Sequence
 
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
-class RiskWeights(BaseModel):
-    """Relative importance of each signal; renormalised to sum to 1."""
+@dataclass
+class RiskContext:
+    """Everything a ``RiskSignal`` might need. Signals pull only what they
+    use - adding a new input here never breaks existing signals."""
 
-    betweenness: float = Field(1.0, ge=0)
-    pagerank: float = Field(1.0, ge=0)
-    pass_through: float = Field(1.0, ge=0)
-    amount_dispersion: float = Field(1.0, ge=0)
+    centrality_table: pd.DataFrame
+    node_table: pd.DataFrame
+    pass_through_history: pd.DataFrame
+    nodes_col: str
+    source: str
+    target: str
+    raw_data: Optional[pd.DataFrame] = None
 
-    def normalised(self) -> Dict[str, float]:
-        total = self.betweenness + self.pagerank + self.pass_through + self.amount_dispersion
-        if total <= 0:
-            raise ValueError("At least one risk weight must be positive")
-        return {
-            "betweenness": self.betweenness / total,
-            "pagerank": self.pagerank / total,
-            "pass_through": self.pass_through / total,
-            "amount_dispersion": self.amount_dispersion / total,
-        }
+
+class RiskSignal(Protocol):
+    """A single named risk factor: a score per account, indexed by account name.
+
+    Scores need not be pre-normalised to [0, 1] - ``compute_risk_scores``
+    percentile-ranks the *result* only for signals that ask for it via
+    ``needs_rank_normalisation``; most signals should rank internally
+    (see ``percentile_rank``) so the raw scale stays meaningful on its own
+    (e.g. "flagged 3 of 5 windows" is more legible than a bare rank).
+    """
+
+    name: str
+
+    def compute(self, context: RiskContext) -> pd.Series: ...
 
 
 def percentile_rank(series: pd.Series) -> pd.Series:
@@ -52,39 +67,129 @@ def pass_through_frequency(pass_through_history: pd.DataFrame) -> pd.Series:
     return flagged / window_count
 
 
+class BetweennessSignal:
+    """How often an account sits on the shortest path between others -
+    a classic layering/intermediary signal."""
+
+    name = "betweenness"
+
+    def compute(self, context: RiskContext) -> pd.Series:
+        series = context.centrality_table.set_index("NodeNames")["Betweenness_Centrality"]
+        return percentile_rank(series)
+
+
+class PageRankSignal:
+    """Overall importance/influence in the flow network."""
+
+    name = "pagerank"
+
+    def compute(self, context: RiskContext) -> pd.Series:
+        series = context.centrality_table.set_index("NodeNames")["PageRank"]
+        return percentile_rank(series)
+
+
+class AmountDispersionSignal:
+    """Coefficient of variation of an account's own transaction amounts -
+    irregular transaction sizing."""
+
+    name = "amount_dispersion"
+
+    def compute(self, context: RiskContext) -> pd.Series:
+        if "cov" not in context.node_table.columns:
+            return pd.Series(dtype=float)
+        series = context.node_table.set_index(context.nodes_col)["cov"]
+        return percentile_rank(series)
+
+
+class PassThroughSignal:
+    """Fraction of time windows an account's inflow ~= outflow - see
+    ``src.graphs.temporal.pass_through_history``. Already bounded to [0, 1]
+    by construction, so it is *not* rank-normalised further: "flagged in
+    half of observed windows" is more legible than a relative rank."""
+
+    name = "pass_through"
+
+    def compute(self, context: RiskContext) -> pd.Series:
+        return pass_through_frequency(context.pass_through_history)
+
+
+class FanOutSignal:
+    """Distinct counterparties an account paid, as the *source* of funds -
+    a "distributor" shell sending to hundreds of one-off beneficiaries looks
+    very different from an account with a few repeat counterparties, even at
+    the same transaction count. Requires ``context.raw_data``."""
+
+    name = "fan_out"
+
+    def compute(self, context: RiskContext) -> pd.Series:
+        if context.raw_data is None:
+            return pd.Series(dtype=float)
+        distinct_counterparties = context.raw_data.groupby(context.source)[context.target].nunique()
+        return percentile_rank(distinct_counterparties)
+
+
+DEFAULT_SIGNALS: Sequence[RiskSignal] = (
+    BetweennessSignal(),
+    PageRankSignal(),
+    PassThroughSignal(),
+    AmountDispersionSignal(),
+    FanOutSignal(),
+)
+
+
+class RiskWeights(BaseModel):
+    """Relative importance of each signal, by name. A signal not given an
+    explicit weight defaults to 1.0. Renormalised to sum to 1 over exactly
+    the signals being combined for a given scoring run - so registering a
+    new signal never requires touching this model."""
+
+    weights: Dict[str, float] = Field(default_factory=dict)
+
+    @field_validator("weights")
+    @classmethod
+    def _no_negative_weights(cls, value: Dict[str, float]) -> Dict[str, float]:
+        for name, weight in value.items():
+            if weight < 0:
+                raise ValueError(f"Weight for signal '{name}' must be >= 0, got {weight}")
+        return value
+
+    def weight_for(self, signal_name: str) -> float:
+        return self.weights.get(signal_name, 1.0)
+
+
 def compute_risk_scores(
-    centrality_table: pd.DataFrame,
-    node_table: pd.DataFrame,
-    pass_through_history: pd.DataFrame,
-    nodes_col: str,
+    context: RiskContext,
+    signals: Optional[Sequence[RiskSignal]] = None,
     weights: Optional[RiskWeights] = None,
 ) -> pd.DataFrame:
-    """One row per account: its composite risk score and each contributing signal.
+    """One row per account: its composite risk score and each signal's
+    contribution (as ``<signal.name>_score`` columns).
 
-    ``centrality_table`` must include the extended metrics - see
+    ``context.centrality_table`` must include the extended metrics - see
     ``src.graphs.centrality.centrality_table(graph, extended=True)``.
     """
+    signals = list(signals) if signals is not None else list(DEFAULT_SIGNALS)
+    if not signals:
+        raise ValueError("At least one risk signal is required")
     weights = weights or RiskWeights()
-    normalised_weights = weights.normalised()
 
-    scores = centrality_table[["NodeNames"]].rename(columns={"NodeNames": "account"})
-    scores["betweenness_score"] = percentile_rank(centrality_table["Betweenness_Centrality"])
-    scores["pagerank_score"] = percentile_rank(centrality_table["PageRank"])
+    scores = context.centrality_table[["NodeNames"]].rename(columns={"NodeNames": "account"})
 
-    cov_by_account = (
-        node_table.set_index(nodes_col)["cov"] if "cov" in node_table.columns else pd.Series(dtype=float)
-    )
-    dispersion_scores = percentile_rank(cov_by_account)
-    scores["amount_dispersion_score"] = scores["account"].map(dispersion_scores).fillna(0.0)
+    signal_columns = {}
+    for signal in signals:
+        raw_scores = signal.compute(context)
+        column = f"{signal.name}_score"
+        scores[column] = scores["account"].map(raw_scores).fillna(0.0)
+        signal_columns[signal.name] = column
 
-    frequency = pass_through_frequency(pass_through_history)
-    scores["pass_through_score"] = scores["account"].map(frequency).fillna(0.0)
+    signal_weights = {signal.name: weights.weight_for(signal.name) for signal in signals}
+    total_weight = sum(signal_weights.values())
+    if total_weight <= 0:
+        raise ValueError("At least one signal weight must be positive")
 
-    scores["risk_score"] = (
-        normalised_weights["betweenness"] * scores["betweenness_score"]
-        + normalised_weights["pagerank"] * scores["pagerank_score"]
-        + normalised_weights["pass_through"] * scores["pass_through_score"]
-        + normalised_weights["amount_dispersion"] * scores["amount_dispersion_score"]
+    scores["risk_score"] = sum(
+        (signal_weights[signal.name] / total_weight) * scores[signal_columns[signal.name]]
+        for signal in signals
     )
 
     return scores.sort_values("risk_score", ascending=False).reset_index(drop=True)

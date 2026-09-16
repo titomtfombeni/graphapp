@@ -10,6 +10,7 @@ class RiskRecord(BaseModel):
     pagerank_score: float
     amount_dispersion_score: float
     pass_through_score: float
+    fan_out_score: float
     risk_score: float
 
 
@@ -21,6 +22,7 @@ def risk_records_from_frame(frame: pd.DataFrame) -> List[RiskRecord]:
             pagerank_score=float(row["pagerank_score"]),
             amount_dispersion_score=float(row["amount_dispersion_score"]),
             pass_through_score=float(row["pass_through_score"]),
+            fan_out_score=float(row["fan_out_score"]),
             risk_score=float(row["risk_score"]),
         )
         for row in frame.to_dict(orient="records")

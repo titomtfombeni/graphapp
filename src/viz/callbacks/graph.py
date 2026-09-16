@@ -15,7 +15,7 @@ from src.graphs.loading import GraphNotBuiltError, load_graph_from_store
 from src.graphs.styling import colour_scale_by_value, graph_layout, nodes_above_threshold
 from src.graphs.temporal import pass_through_history
 from src.ingestion import sqlite_store
-from src.models.risk_scoring import compute_risk_scores
+from src.models.risk_scoring import RiskContext, compute_risk_scores
 from src.pipeline import GraphPipeline
 from src.transforms.temporal import split_into_windows
 from src.viz.callbacks.shared import get_settings
@@ -70,7 +70,16 @@ def _risk_scores(db_paths: DBPaths, model_params: ModelParams, centrality):
     )
     windows = split_into_windows(raw_data, model_params.date_field, DEFAULT_RISK_WINDOW)
     history = pass_through_history(windows, model_params)
-    return compute_risk_scores(centrality, node_table, history, model_params.nodes_col)
+    context = RiskContext(
+        centrality_table=centrality,
+        node_table=node_table,
+        pass_through_history=history,
+        nodes_col=model_params.nodes_col,
+        source=model_params.source,
+        target=model_params.target,
+        raw_data=raw_data,
+    )
+    return compute_risk_scores(context)
 
 
 def render_network_figure(data: Optional[dict], threshold: int, colour_type: str, colour_by: str):
@@ -125,7 +134,10 @@ def render_summary(data: Optional[dict]) -> str:
 def render_risk_table(
     data: Optional[dict],
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
-    columns = ["account", "risk_score", "betweenness_score", "pagerank_score", "pass_through_score"]
+    columns = [
+        "account", "risk_score", "betweenness_score", "pagerank_score",
+        "pass_through_score", "fan_out_score",
+    ]
     if not data:
         return [], [{"name": col, "id": col} for col in columns]
 
