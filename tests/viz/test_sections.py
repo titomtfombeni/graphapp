@@ -1,6 +1,13 @@
 from dash import Dash, Input, Output, dcc, html
 
-from src.viz.sections import SECTIONS, CorridorSection, EntityResolutionSection, MainGraphSection, TemporalSection
+from src.viz.sections import (
+    SECTIONS,
+    CorridorSection,
+    DataQualitySection,
+    EntityResolutionSection,
+    MainGraphSection,
+    TemporalSection,
+)
 
 
 def test_every_section_conforms_to_the_protocol_shape():
@@ -26,7 +33,9 @@ def test_section_store_ids_are_globally_unique():
 
 def test_sections_list_contains_one_of_each_built_in_section():
     types = {type(section) for section in SECTIONS}
-    assert types == {MainGraphSection, TemporalSection, EntityResolutionSection, CorridorSection}
+    assert types == {
+        MainGraphSection, TemporalSection, EntityResolutionSection, CorridorSection, DataQualitySection,
+    }
 
 
 def test_register_callbacks_registers_every_sections_callbacks():

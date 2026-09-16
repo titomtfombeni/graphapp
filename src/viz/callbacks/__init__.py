@@ -1,11 +1,12 @@
 """Re-exports the individual callback functions (split across ``graph``,
-``temporal``, ``entities``, ``corridors``) so they can be imported and
-unit-tested directly, without needing a running Dash app or callback
-context. Wiring them to component IDs happens per-Section in
+``temporal``, ``entities``, ``corridors``, ``data_quality``) so they can be
+imported and unit-tested directly, without needing a running Dash app or
+callback context. Wiring them to component IDs happens per-Section in
 ``src.viz.sections`` - see ``register_callbacks`` there.
 """
 
 from src.viz.callbacks.corridors import load_corridors, render_corridor_sankey
+from src.viz.callbacks.data_quality import load_data_quality_report, render_data_quality_table
 from src.viz.callbacks.entities import load_duplicates, render_duplicates_table
 from src.viz.callbacks.graph import (
     load_graph,
@@ -29,4 +30,6 @@ __all__ = [
     "render_duplicates_table",
     "load_corridors",
     "render_corridor_sankey",
+    "load_data_quality_report",
+    "render_data_quality_table",
 ]

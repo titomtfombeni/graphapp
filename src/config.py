@@ -49,6 +49,12 @@ class ModelParams(BaseSettings):
     date_field: str = "date"
     source_region: str = "payer_jurisdiction"
     target_region: str = "beneficiary_jurisdiction"
+    country_code_fields: List[str] = Field(
+        default_factory=lambda: ["payer_bank_country", "beneficiary_bank_country"]
+    )
+    entity_type_fields: List[str] = Field(
+        default_factory=lambda: ["payer_type", "beneficiary_type"]
+    )
     agg_list: List[str] = Field(
         default_factory=lambda: ["count", "sum", "mean", "median", "max", "std"]
     )

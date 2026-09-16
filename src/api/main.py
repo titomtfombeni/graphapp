@@ -4,7 +4,7 @@ lives here."""
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from src.api.routers import corridors, entities, graphs, health, pipeline, risk, temporal
+from src.api.routers import corridors, data_quality, entities, graphs, health, pipeline, risk, temporal
 from src.graphs.loading import GraphNotBuiltError
 
 app = FastAPI(title="Graph Analytics API", version="0.1.0")
@@ -16,6 +16,7 @@ app.include_router(temporal.router)
 app.include_router(risk.router)
 app.include_router(entities.router)
 app.include_router(corridors.router)
+app.include_router(data_quality.router)
 
 
 @app.exception_handler(GraphNotBuiltError)

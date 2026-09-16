@@ -73,6 +73,23 @@ def seeded_corridor_data(db_paths) -> pd.DataFrame:
 
 
 @pytest.fixture
+def seeded_data_quality_data(db_paths) -> pd.DataFrame:
+    raw = pd.DataFrame(
+        {
+            "payer": ["A", "A", "B", None],
+            "beneficiary": ["X", "X", "Y", "Z"],
+            "amount": [100.0, 100.0, -5.0, 10.0],
+            "payer_bank_country": ["GB", "GB", "'33", "US"],
+            "beneficiary_bank_country": ["GB", "GB", "US", "UNKNOWN"],
+            "payer_type": ["Company", "Company", "Invalid", "Person"],
+            "beneficiary_type": ["Company", "Company", "Company", "Company"],
+        }
+    )
+    sqlite_store.write_table(raw, db_paths.db_url, db_paths.raw_data_table)
+    return raw
+
+
+@pytest.fixture
 def seeded_temporal_data(db_paths) -> pd.DataFrame:
     raw = pd.DataFrame(
         {

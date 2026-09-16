@@ -22,6 +22,7 @@ from dash import Dash, Input, Output, State, dcc
 from dash.development.base_component import Component
 
 from src.viz.callbacks.corridors import load_corridors, render_corridor_sankey
+from src.viz.callbacks.data_quality import load_data_quality_report, render_data_quality_table
 from src.viz.callbacks.entities import load_duplicates, render_duplicates_table
 from src.viz.callbacks.graph import (
     load_graph,
@@ -34,6 +35,7 @@ from src.viz.callbacks.temporal import load_timeline, render_pass_through_table,
 from src.viz.components.centrality_table import centrality_table_card
 from src.viz.components.controls import controls_card
 from src.viz.components.corridors import corridor_card
+from src.viz.components.data_quality import data_quality_card
 from src.viz.components.entity_resolution import entity_resolution_card
 from src.viz.components.network_graph import network_graph_card
 from src.viz.components.risk_table import risk_table_card
@@ -186,11 +188,38 @@ class CorridorSection:
         )(render_corridor_sankey)
 
 
+class DataQualitySection:
+    """Raw-data quality checks: missing fields, non-positive amounts,
+    duplicate rows, malformed country codes, invalid categories."""
+
+    name = "data_quality"
+
+    def build_stores(self) -> List[Component]:
+        return [dcc.Store(id="data-quality-store")]
+
+    def build_component(self) -> Component:
+        return dbc.Row(dbc.Col(data_quality_card(), width=12), className="g-3")
+
+    def register_callbacks(self, app: Dash) -> None:
+        app.callback(
+            Output("data-quality-store", "data"),
+            Input("run-data-quality-button", "n_clicks"),
+            prevent_initial_call=True,
+        )(load_data_quality_report)
+
+        app.callback(
+            Output("data-quality-table", "data"),
+            Output("data-quality-table", "columns"),
+            Input("data-quality-store", "data"),
+        )(render_data_quality_table)
+
+
 SECTIONS: List[Section] = [
     MainGraphSection(),
     TemporalSection(),
     EntityResolutionSection(),
     CorridorSection(),
+    DataQualitySection(),
 ]
 
 
