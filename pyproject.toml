@@ -10,11 +10,17 @@ dependencies = [
     "matplotlib>=3.8",
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "dash>=2.16",
+    "dash-bootstrap-components>=1.5",
+    "plotly>=5.20",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "httpx>=0.27",
     "ruff>=0.6",
     "mypy>=1.10",
 ]

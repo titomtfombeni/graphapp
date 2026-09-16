@@ -1,6 +1,14 @@
 import networkx as nx
 
-from src.graphs.styling import edge_colours, edge_weights, flag_by_degree, get_cmap, graph_layout
+from src.graphs.styling import (
+    colour_scale_by_value,
+    edge_colours,
+    edge_weights,
+    flag_by_degree,
+    get_cmap,
+    graph_layout,
+    nodes_above_threshold,
+)
 
 
 def _star_graph() -> nx.Graph:
@@ -44,3 +52,27 @@ def test_flag_by_degree_uses_colormap_when_colour_type_given():
     graph = _star_graph()
     _, colormap, _ = flag_by_degree(graph, colour_type="viridis")
     assert colormap is get_cmap("viridis")
+
+
+def test_colour_scale_by_value_spans_min_to_max():
+    colours = colour_scale_by_value({"A": 3, "B": 1, "C": 1}, colour_type="viridis")
+    assert len(colours) == 3
+    assert colours["B"] == colours["C"]
+    assert colours["A"] != colours["B"]
+    assert all(c.startswith("#") for c in colours.values())
+
+
+def test_colour_scale_by_value_handles_uniform_values():
+    colours = colour_scale_by_value({"A": 5, "B": 5}, colour_type="viridis")
+    assert colours["A"] == colours["B"]
+
+
+def test_colour_scale_by_value_empty_input():
+    assert colour_scale_by_value({}) == {}
+
+
+def test_nodes_above_threshold_matches_flag_by_degree_rule():
+    graph = _star_graph()
+    degrees = dict(graph.degree())
+    assert nodes_above_threshold(degrees, 2) == {"A"}
+    assert nodes_above_threshold(degrees, 1) == {"A", "B", "C", "D"}

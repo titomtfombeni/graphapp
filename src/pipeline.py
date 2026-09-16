@@ -7,16 +7,18 @@ those packages by whichever layer needs them (API, viz, notebooks) rather
 than being proxied through here.
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Optional
 
 import pandas as pd
 
-import view_fraud_detection as view
 from src.config import DBPaths, ModelParams
 from src.ingestion import sqlite_store
 from src.transforms.edges import build_edge_table
 from src.transforms.nodes import build_node_table
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -43,7 +45,6 @@ class GraphPipeline:
         self.db_paths = db_paths
         self.model_params = model_params
         self.stages = PipelineStages()
-        self.view = view.View()
 
         self.raw_data: Optional[pd.DataFrame] = None
         self.edge_table: Optional[pd.DataFrame] = None
@@ -61,7 +62,7 @@ class GraphPipeline:
     def _load_raw_data(self) -> None:
         if self.stages.raw_data_loaded:
             return
-        self._log_stage("Reading in the modelling data", run=lambda: self._read_raw_data())
+        self._log_stage("Reading in the modelling data", run=self._read_raw_data)
         self.stages.raw_data_loaded = True
 
     def _read_raw_data(self) -> None:
@@ -107,6 +108,6 @@ class GraphPipeline:
         self.stages.tables_written = True
 
     def _log_stage(self, message: str, run) -> None:
-        self.view.showrunmsg(message, 0)
+        logger.info(message)
         run()
-        self.view.showrunmsg(f"DONE: {message}", 5)
+        logger.info("DONE: %s", message)

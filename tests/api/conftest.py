@@ -1,0 +1,44 @@
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from src.api.dependencies import get_db_paths, get_model_params
+from src.api.main import app
+from src.config import DBPaths, ModelParams
+from src.ingestion import sqlite_store
+
+
+@pytest.fixture
+def db_paths(tmp_path) -> DBPaths:
+    return DBPaths(data_dir=tmp_path, db_filename="graph.db", raw_data_table="raw")
+
+
+@pytest.fixture
+def model_params() -> ModelParams:
+    return ModelParams(
+        source="payer", target="beneficiary", calc_field="amount", sort_by="count",
+        nodes_col="account",
+    )
+
+
+@pytest.fixture
+def client(db_paths, model_params) -> TestClient:
+    app.dependency_overrides[get_db_paths] = lambda: db_paths
+    app.dependency_overrides[get_model_params] = lambda: model_params
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def seeded_raw_data(db_paths) -> pd.DataFrame:
+    raw = pd.DataFrame(
+        {
+            "payer": ["A", "A", "B", "B", "C"],
+            "beneficiary": ["B", "C", "A", "C", "A"],
+            "amount": [100.0, 50.0, 10.0, 20.0, 5.0],
+        }
+    )
+    sqlite_store.write_table(raw, db_paths.db_url, db_paths.raw_data_table)
+    return raw

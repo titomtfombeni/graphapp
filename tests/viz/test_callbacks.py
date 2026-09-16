@@ -1,0 +1,54 @@
+from src.viz.callbacks import render_centrality_table, render_network_figure, render_summary
+
+
+def _store_data() -> dict:
+    return {
+        "nodes": ["A", "B", "C"],
+        "edges": [["A", "B"], ["B", "C"]],
+        "positions": {"A": [0.0, 0.0], "B": [1.0, 0.0], "C": [2.0, 0.0]},
+        "degrees": {"A": 1, "B": 2, "C": 1},
+        "centrality": [
+            {
+                "NodeNames": "A", "Degree_Centrality_Nbrs": 1, "Degree_Centrality": 0.5,
+                "Betweenness_Centrality": 0.0, "Closeness_Centrality": 0.5,
+                "Load_Centrality": 0.0, "PageRank": 0.3,
+            },
+            {
+                "NodeNames": "B", "Degree_Centrality_Nbrs": 2, "Degree_Centrality": 1.0,
+                "Betweenness_Centrality": 1.0, "Closeness_Centrality": 1.0,
+                "Load_Centrality": 1.0, "PageRank": 0.4,
+            },
+        ],
+    }
+
+
+def test_render_network_figure_without_data_shows_placeholder():
+    figure = render_network_figure(None, threshold=1, colour_type="viridis")
+    assert figure.layout.annotations[0].text == 'Click "Load graph" to begin'
+
+
+def test_render_network_figure_filters_by_threshold():
+    figure = render_network_figure(_store_data(), threshold=2, colour_type="viridis")
+    node_trace = figure.data[1]
+    assert list(node_trace.x) == [1.0]  # only B (degree 2) survives threshold=2
+
+
+def test_render_centrality_table_basic_vs_extended():
+    data = _store_data()
+
+    basic_rows, basic_cols = render_centrality_table(data, extended=False)
+    assert [c["id"] for c in basic_cols] == ["NodeNames", "Degree_Centrality_Nbrs"]
+    assert "PageRank" not in basic_rows[0]
+
+    extended_rows, extended_cols = render_centrality_table(data, extended=True)
+    assert "PageRank" in extended_rows[0]
+    assert len(extended_cols) == 7
+
+
+def test_render_centrality_table_without_data():
+    assert render_centrality_table(None, extended=True) == ([], [])
+
+
+def test_render_summary():
+    assert render_summary(_store_data()) == "3 nodes, 2 edges."
+    assert render_summary(None) == "No graph loaded yet."

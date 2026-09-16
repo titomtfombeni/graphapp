@@ -1,8 +1,8 @@
 import pandas as pd
 
-from session_fraud_detection import GraphPipeline
 from src.config import DBPaths, ModelParams
 from src.ingestion import sqlite_store
+from src.pipeline import GraphPipeline
 
 
 def test_pipeline_builds_and_persists_edge_and_node_tables(tmp_path):

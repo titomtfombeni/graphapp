@@ -1,7 +1,8 @@
 """Colour/size/layout choices for rendering a graph - no analysis logic."""
 
-from typing import Optional, Tuple
+from typing import Dict, Optional, Set, Tuple
 
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import networkx as nx
 import pandas as pd
@@ -27,6 +28,25 @@ _COLORMAPS = {
 
 def get_cmap(colour_type: str = "tab20b"):
     return _COLORMAPS.get(colour_type, plt.cm.tab20b)
+
+
+def available_colourmaps() -> list:
+    return list(_COLORMAPS.keys())
+
+
+def colour_scale_by_value(values: Dict[str, float], colour_type: str = "viridis") -> Dict[str, str]:
+    """Map each key's value to a hex colour via ``colour_type``, scaled to [min, max]."""
+    if not values:
+        return {}
+    cmap = get_cmap(colour_type)
+    lo, hi = min(values.values()), max(values.values())
+    span = hi - lo if hi != lo else 1
+    return {key: mcolors.to_hex(cmap((value - lo) / span)) for key, value in values.items()}
+
+
+def nodes_above_threshold(degrees: Dict[str, int], threshold: int) -> Set[str]:
+    """Nodes whose degree is at/above ``threshold`` - the same rule ``flag_by_degree`` uses."""
+    return {node for node, degree in degrees.items() if degree >= threshold}
 
 
 def edge_colours(graph: nx.Graph, default_colour: str = "#4D4D4D") -> list:
