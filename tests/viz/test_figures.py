@@ -1,4 +1,6 @@
-from src.viz.figures import build_network_figure, build_timeline_figure, empty_figure
+import pandas as pd
+
+from src.viz.figures import build_corridor_sankey_figure, build_network_figure, build_timeline_figure, empty_figure
 
 
 def test_build_network_figure_has_edge_and_node_traces():
@@ -29,3 +31,41 @@ def test_build_timeline_figure_has_two_series():
     assert len(figure.data) == 2
     assert list(figure.data[0].y) == [3, 5]
     assert list(figure.data[1].y) == [2, 4]
+
+
+def _corridors() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "source_region": ["GB", "GB", "AZ"],
+            "target_region": ["GB", "TR", "GB"],
+            "total": [100.0, 50.0, 20.0],
+        }
+    )
+
+
+def test_build_corridor_sankey_figure_distinguishes_self_corridor_nodes():
+    figure = build_corridor_sankey_figure(_corridors(), value_field="total", top_n=15)
+    sankey = figure.data[0]
+    # GB appears as both source and target but must be two distinct nodes.
+    assert "GB (source)" in sankey.node.label
+    assert "GB (target)" in sankey.node.label
+    assert len(set(sankey.node.label)) == len(sankey.node.label)  # no duplicate node labels
+
+
+def test_build_corridor_sankey_figure_link_values_match_input():
+    figure = build_corridor_sankey_figure(_corridors(), value_field="total", top_n=15)
+    assert sorted(figure.data[0].link.value) == [20.0, 50.0, 100.0]
+
+
+def test_build_corridor_sankey_figure_buckets_remainder_as_other():
+    figure = build_corridor_sankey_figure(_corridors(), value_field="total", top_n=1)
+    sankey = figure.data[0]
+    assert "Other (source)" in sankey.node.label
+    assert "Other (target)" in sankey.node.label
+    # top_n=1 keeps the GB->GB link (100.0); the other two (50+20=70) become "Other".
+    assert sorted(sankey.link.value) == [70.0, 100.0]
+
+
+def test_build_corridor_sankey_figure_empty_input():
+    figure = build_corridor_sankey_figure(pd.DataFrame(columns=["source_region", "target_region", "total"]))
+    assert figure.layout.annotations[0].text == "No corridor data"

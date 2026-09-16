@@ -47,6 +47,8 @@ class ModelParams(BaseSettings):
     sort_by: str = "count"
     nodes_col: str = "transactors"
     date_field: str = "date"
+    source_region: str = "payer_jurisdiction"
+    target_region: str = "beneficiary_jurisdiction"
     agg_list: List[str] = Field(
         default_factory=lambda: ["count", "sum", "mean", "median", "max", "std"]
     )

@@ -1,13 +1,15 @@
 """Dash callback registration.
 
 Split into ``graph`` (main network view: load, colour, centrality, risk),
-``temporal`` (time-windowed activity: timeline, pass-through), and
-``entities`` (duplicate-name review) - each stays a single-responsibility
-module; this file only wires them to component IDs.
+``temporal`` (time-windowed activity: timeline, pass-through), ``entities``
+(duplicate-name review), and ``corridors`` (jurisdiction-flow Sankey) - each
+stays a single-responsibility module; this file only wires them to
+component IDs.
 """
 
 from dash import Dash, Input, Output, State
 
+from src.viz.callbacks.corridors import load_corridors, render_corridor_sankey
 from src.viz.callbacks.entities import load_duplicates, render_duplicates_table
 from src.viz.callbacks.graph import (
     load_graph,
@@ -29,6 +31,8 @@ __all__ = [
     "render_pass_through_table",
     "load_duplicates",
     "render_duplicates_table",
+    "load_corridors",
+    "render_corridor_sankey",
     "register_callbacks",
 ]
 
@@ -99,3 +103,15 @@ def register_callbacks(app: Dash) -> None:
         Output("duplicates-table", "columns"),
         Input("duplicates-store", "data"),
     )(render_duplicates_table)
+
+    app.callback(
+        Output("corridors-store", "data"),
+        Input("load-corridors-button", "n_clicks"),
+        prevent_initial_call=True,
+    )(load_corridors)
+
+    app.callback(
+        Output("corridor-sankey", "figure"),
+        Input("corridors-store", "data"),
+        Input("corridor-value-radio", "value"),
+    )(render_corridor_sankey)

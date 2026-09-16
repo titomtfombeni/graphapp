@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Sequence, Tuple
 
+import pandas as pd
 import plotly.graph_objects as go
 
 Position = Tuple[float, float]
@@ -70,6 +71,48 @@ def build_timeline_figure(snapshots: Sequence[Dict[str, Any]]) -> go.Figure:
         xaxis_title="Time window",
         yaxis_title="Count",
     )
+    return figure
+
+
+def build_corridor_sankey_figure(
+    corridors: pd.DataFrame, value_field: str = "total", top_n: int = 15
+) -> go.Figure:
+    """A source-region -> target-region flow diagram.
+
+    Source and target nodes stay distinct even for the same region (e.g.
+    "GB (source)" / "GB (target)") - a Sankey link can't loop a node back
+    to itself, and a self-corridor (GB -> GB) is common and legitimate here.
+    Corridors beyond ``top_n`` (ranked by ``value_field``) are combined into
+    a single "Other" flow so the diagram stays legible.
+    """
+    if corridors.empty:
+        return empty_figure("No corridor data")
+
+    top = corridors.nlargest(top_n, value_field)
+    rows = top.to_dict(orient="records")
+
+    remainder_value = corridors.drop(top.index)[value_field].sum()
+    if remainder_value > 0:
+        rows.append(
+            {"source_region": "Other", "target_region": "Other", value_field: remainder_value}
+        )
+
+    source_labels = [f"{row['source_region']} (source)" for row in rows]
+    target_labels = [f"{row['target_region']} (target)" for row in rows]
+    all_labels = list(dict.fromkeys(source_labels + target_labels))
+    label_index = {label: i for i, label in enumerate(all_labels)}
+
+    figure = go.Figure(
+        go.Sankey(
+            node=dict(label=all_labels, pad=15, thickness=15),
+            link=dict(
+                source=[label_index[label] for label in source_labels],
+                target=[label_index[label] for label in target_labels],
+                value=[row[value_field] for row in rows],
+            ),
+        )
+    )
+    figure.update_layout(margin=dict(l=10, r=10, t=30, b=10))
     return figure
 
 
