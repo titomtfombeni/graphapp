@@ -90,3 +90,27 @@ def detect_pass_through_accounts(
         & (result["outflow"] > 0)
     )
     return result.sort_values("pass_through_ratio", ascending=False).reset_index(drop=True)
+
+
+_PASS_THROUGH_HISTORY_COLUMNS = [
+    "window", "account", "inflow", "outflow", "pass_through_ratio", "is_pass_through",
+]
+
+
+def pass_through_history(
+    windows: Dict[str, pd.DataFrame], model_params: ModelParams, tolerance: float = 0.1
+) -> pd.DataFrame:
+    """Pass-through detection for every account in every window (flagged or
+    not) - the full history needed to compute how *often* an account behaves
+    as a pass-through, not just whether it ever did once. See
+    ``src.models.risk_scoring.pass_through_frequency``.
+    """
+    frames = []
+    for label, window_data in windows.items():
+        result = detect_pass_through_accounts(window_data, model_params, tolerance)
+        result.insert(0, "window", label)
+        frames.append(result)
+
+    if not frames:
+        return pd.DataFrame(columns=_PASS_THROUGH_HISTORY_COLUMNS)
+    return pd.concat(frames, ignore_index=True)

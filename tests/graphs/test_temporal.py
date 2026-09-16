@@ -1,7 +1,12 @@
 import pandas as pd
 
 from src.config import ModelParams
-from src.graphs.temporal import build_temporal_graphs, detect_pass_through_accounts, snapshot_summary_table
+from src.graphs.temporal import (
+    build_temporal_graphs,
+    detect_pass_through_accounts,
+    pass_through_history,
+    snapshot_summary_table,
+)
 
 
 def _params() -> ModelParams:
@@ -77,3 +82,26 @@ def test_detect_pass_through_accounts_respects_tolerance():
 
     assert bool(tight.set_index("account").loc["B", "is_pass_through"]) is False
     assert bool(loose.set_index("account").loc["B", "is_pass_through"]) is True
+
+
+def test_pass_through_history_includes_unflagged_rows_and_window_labels():
+    windows = {
+        # B is a perfect pass-through in January...
+        "2023-01": pd.DataFrame({"payer": ["A", "B"], "beneficiary": ["B", "C"], "amount": [100.0, 100.0]}),
+        # ...but only sends in February, no matching inflow.
+        "2023-02": pd.DataFrame({"payer": ["B"], "beneficiary": ["D"], "amount": [50.0]}),
+    }
+    history = pass_through_history(windows, _params())
+
+    assert set(history["window"]) == {"2023-01", "2023-02"}
+    b_rows = history[history["account"] == "B"].set_index("window")
+    assert bool(b_rows.loc["2023-01", "is_pass_through"]) is True
+    assert bool(b_rows.loc["2023-02", "is_pass_through"]) is False
+
+
+def test_pass_through_history_empty_windows():
+    history = pass_through_history({}, _params())
+    assert list(history.columns) == [
+        "window", "account", "inflow", "outflow", "pass_through_ratio", "is_pass_through",
+    ]
+    assert len(history) == 0

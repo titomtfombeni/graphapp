@@ -31,6 +31,7 @@ def controls_card() -> dbc.Card:
                     options=[
                         {"label": "Degree", "value": "degree"},
                         {"label": "Community", "value": "community"},
+                        {"label": "Risk score", "value": "risk"},
                     ],
                     value="degree",
                     inline=True,

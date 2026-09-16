@@ -1,4 +1,3 @@
-import pandas as pd
 from fastapi import APIRouter, Depends, Query
 
 from src.api.dependencies import get_db_paths, get_model_params
@@ -9,11 +8,7 @@ from src.api.schemas.temporal import (
     temporal_snapshots_from_frame,
 )
 from src.config import DBPaths, ModelParams
-from src.graphs.temporal import (
-    build_temporal_graphs,
-    detect_pass_through_accounts,
-    snapshot_summary_table,
-)
+from src.graphs.temporal import build_temporal_graphs, pass_through_history, snapshot_summary_table
 from src.ingestion import sqlite_store
 from src.transforms.temporal import split_into_windows
 
@@ -49,15 +44,6 @@ def get_pass_through(
     model_params: ModelParams = Depends(get_model_params),
 ) -> list[PassThroughRecord]:
     windows = _windows(db_paths, model_params, window)
-
-    flagged = []
-    for label, window_data in windows.items():
-        result = detect_pass_through_accounts(window_data, model_params, tolerance)
-        result = result[result["is_pass_through"]].copy()
-        result.insert(0, "window", label)
-        flagged.append(result)
-
-    combined = pd.concat(flagged, ignore_index=True) if flagged else pd.DataFrame(
-        columns=["window", "account", "inflow", "outflow", "pass_through_ratio", "is_pass_through"]
-    )
-    return pass_through_records_from_frame(combined)
+    history = pass_through_history(windows, model_params, tolerance)
+    flagged = history[history["is_pass_through"]]
+    return pass_through_records_from_frame(flagged)

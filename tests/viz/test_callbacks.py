@@ -2,6 +2,7 @@ from src.viz.callbacks import (
     render_centrality_table,
     render_network_figure,
     render_pass_through_table,
+    render_risk_table,
     render_summary,
     render_timeline_figure,
 )
@@ -14,6 +15,17 @@ def _store_data() -> dict:
         "positions": {"A": [0.0, 0.0], "B": [1.0, 0.0], "C": [2.0, 0.0]},
         "degrees": {"A": 1, "B": 2, "C": 1},
         "communities": {"A": 0, "B": 0, "C": 1},
+        "risk": {"A": 0.1, "B": 0.9, "C": 0.2},
+        "risk_table": [
+            {
+                "account": "B", "risk_score": 0.9, "betweenness_score": 1.0,
+                "pagerank_score": 1.0, "pass_through_score": 0.8,
+            },
+            {
+                "account": "C", "risk_score": 0.2, "betweenness_score": 0.2,
+                "pagerank_score": 0.2, "pass_through_score": 0.0,
+            },
+        ],
         "centrality": [
             {
                 "NodeNames": "A", "Degree_Centrality_Nbrs": 1, "Degree_Centrality": 0.5,
@@ -51,6 +63,30 @@ def test_render_network_figure_colour_by_community_vs_degree():
     community_colours = by_community.data[1].marker.color
     assert degree_colours[0] == degree_colours[2]  # A, C same colour by degree
     assert community_colours[0] != community_colours[2]  # A, C differ by community
+
+
+def test_render_network_figure_colour_by_risk():
+    data = _store_data()
+    figure = render_network_figure(data, threshold=1, colour_type="viridis", colour_by="risk")
+    colours = figure.data[1].marker.color
+    # B has the highest risk score (0.9) so should get the "hottest" colour,
+    # distinct from A (0.1) and C (0.2).
+    assert colours[1] != colours[0]
+    assert colours[1] != colours[2]
+
+
+def test_render_risk_table_without_data():
+    rows, columns = render_risk_table(None)
+    assert rows == []
+    assert [c["id"] for c in columns] == [
+        "account", "risk_score", "betweenness_score", "pagerank_score", "pass_through_score",
+    ]
+
+
+def test_render_risk_table_with_data():
+    rows, _ = render_risk_table(_store_data())
+    assert rows[0]["account"] == "B"
+    assert rows[0]["risk_score"] == 0.9
 
 
 def test_render_centrality_table_basic_vs_extended():
