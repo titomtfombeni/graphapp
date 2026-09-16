@@ -19,6 +19,8 @@ from typing import Dict, Optional, Protocol, Sequence
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator
 
+from src.transforms.temporal import account_activity_span
+
 
 @dataclass
 class RiskContext:
@@ -32,16 +34,16 @@ class RiskContext:
     source: str
     target: str
     raw_data: Optional[pd.DataFrame] = None
+    date_field: Optional[str] = None
 
 
 class RiskSignal(Protocol):
     """A single named risk factor: a score per account, indexed by account name.
 
-    Scores need not be pre-normalised to [0, 1] - ``compute_risk_scores``
-    percentile-ranks the *result* only for signals that ask for it via
-    ``needs_rank_normalisation``; most signals should rank internally
-    (see ``percentile_rank``) so the raw scale stays meaningful on its own
-    (e.g. "flagged 3 of 5 windows" is more legible than a bare rank).
+    Most signals should rank-normalise internally (see ``percentile_rank``)
+    before returning, so the raw scale stays meaningful on its own (e.g.
+    "flagged 3 of 5 windows" is more legible than a bare relative rank) -
+    ``compute_risk_scores`` combines whatever scale each signal returns.
     """
 
     name: str
@@ -128,12 +130,33 @@ class FanOutSignal:
         return percentile_rank(distinct_counterparties)
 
 
+class AccountLifespanSignal:
+    """Transactions concentrated into a short active window rather than
+    spread across the whole observation period - a "used heavily then
+    abandoned" shell-company account looks very different from one with the
+    same transaction count spread over years, even though a simple count
+    would treat them identically. Requires ``context.raw_data`` and
+    ``context.date_field``."""
+
+    name = "lifespan_burst"
+
+    def compute(self, context: RiskContext) -> pd.Series:
+        if context.raw_data is None or context.date_field is None:
+            return pd.Series(dtype=float)
+        activity = account_activity_span(
+            context.raw_data, context.source, context.target, context.date_field
+        )
+        density = activity.set_index("account")["burst_density"]
+        return percentile_rank(density)
+
+
 DEFAULT_SIGNALS: Sequence[RiskSignal] = (
     BetweennessSignal(),
     PageRankSignal(),
     PassThroughSignal(),
     AmountDispersionSignal(),
     FanOutSignal(),
+    AccountLifespanSignal(),
 )
 
 

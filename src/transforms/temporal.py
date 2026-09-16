@@ -31,3 +31,28 @@ def split_into_windows(
         label: group.drop(columns=[window_col]) for label, group in labelled.groupby(window_col)
     }
     return dict(sorted(windows.items()))
+
+
+def account_activity_span(data: pd.DataFrame, source: str, target: str, date_field: str) -> pd.DataFrame:
+    """First/last activity date, transaction count, and burst density
+    (transactions per active day) for every account - combining its
+    activity as both source and target.
+
+    ``burst_density`` is high for accounts whose transactions cluster into
+    a short window (many transactions, few active days) rather than
+    spreading evenly across the whole observation period - a "used
+    heavily then abandoned" shell-company pattern reads very differently
+    from an account with the same transaction count spread over years.
+    """
+    dates = pd.to_datetime(data[date_field])
+    source_rows = pd.DataFrame({"account": data[source], "date": dates})
+    target_rows = pd.DataFrame({"account": data[target], "date": dates})
+    combined = pd.concat([source_rows, target_rows], ignore_index=True)
+
+    activity = combined.groupby("account")["date"].agg(
+        first_seen="min", last_seen="max", transaction_count="count"
+    )
+    activity["lifespan_days"] = (activity["last_seen"] - activity["first_seen"]).dt.days
+    activity["burst_density"] = activity["transaction_count"] / (activity["lifespan_days"] + 1)
+
+    return activity.reset_index()

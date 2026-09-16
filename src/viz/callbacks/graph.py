@@ -78,6 +78,7 @@ def _risk_scores(db_paths: DBPaths, model_params: ModelParams, centrality):
         source=model_params.source,
         target=model_params.target,
         raw_data=raw_data,
+        date_field=model_params.date_field,
     )
     return compute_risk_scores(context)
 
@@ -136,7 +137,7 @@ def render_risk_table(
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
     columns = [
         "account", "risk_score", "betweenness_score", "pagerank_score",
-        "pass_through_score", "fan_out_score",
+        "pass_through_score", "fan_out_score", "lifespan_burst_score",
     ]
     if not data:
         return [], [{"name": col, "id": col} for col in columns]

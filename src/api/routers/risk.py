@@ -30,6 +30,7 @@ def get_risk_scores(
     pass_through_weight: float = Query(1.0, ge=0),
     amount_dispersion_weight: float = Query(1.0, ge=0),
     fan_out_weight: float = Query(1.0, ge=0),
+    lifespan_burst_weight: float = Query(1.0, ge=0),
     top_n: Optional[int] = Query(None, ge=1, description="Limit to the top N highest-risk accounts"),
     db_paths: DBPaths = Depends(get_db_paths),
     model_params: ModelParams = Depends(get_model_params),
@@ -53,6 +54,7 @@ def get_risk_scores(
         source=model_params.source,
         target=model_params.target,
         raw_data=raw_data,
+        date_field=model_params.date_field,
     )
     weights = RiskWeights(
         weights={
@@ -61,6 +63,7 @@ def get_risk_scores(
             "pass_through": pass_through_weight,
             "amount_dispersion": amount_dispersion_weight,
             "fan_out": fan_out_weight,
+            "lifespan_burst": lifespan_burst_weight,
         }
     )
     scores = compute_risk_scores(context, weights=weights)

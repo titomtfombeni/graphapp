@@ -3,6 +3,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.models.risk_scoring import (
+    AccountLifespanSignal,
     AmountDispersionSignal,
     BetweennessSignal,
     FanOutSignal,
@@ -41,11 +42,14 @@ def _pass_through_history() -> pd.DataFrame:
 
 
 def _raw_data() -> pd.DataFrame:
-    # A pays 3 distinct counterparties; B pays 1; C never pays (only receives).
+    # A pays 3 distinct counterparties spread over 5 months (high fan-out,
+    # low burst); B pays only X, same day X also receives from A (X: no
+    # fan-out at all, but a burst - 2 transactions on a single day).
     return pd.DataFrame(
         {
             "payer": ["A", "A", "A", "B"],
             "beneficiary": ["X", "Y", "Z", "X"],
+            "date": ["2023-01-01", "2023-01-02", "2023-06-01", "2023-01-01"],
         }
     )
 
@@ -59,6 +63,7 @@ def _context(**overrides) -> RiskContext:
         source="payer",
         target="beneficiary",
         raw_data=_raw_data(),
+        date_field="date",
     )
     defaults.update(overrides)
     return RiskContext(**defaults)
@@ -124,11 +129,28 @@ def test_amount_dispersion_signal_missing_cov_column():
     assert AmountDispersionSignal().compute(context).empty
 
 
+def test_account_lifespan_signal_ranks_concentrated_activity_higher():
+    context = _context()
+    lifespan = AccountLifespanSignal().compute(context)
+    # X's 2 transactions land on the same day; A's 3 span 5 months.
+    assert lifespan["X"] > lifespan["A"]
+
+
+def test_account_lifespan_signal_without_raw_data_is_empty():
+    context = _context(raw_data=None)
+    assert AccountLifespanSignal().compute(context).empty
+
+
+def test_account_lifespan_signal_without_date_field_is_empty():
+    context = _context(date_field=None)
+    assert AccountLifespanSignal().compute(context).empty
+
+
 def test_compute_risk_scores_default_signals_produce_expected_columns():
     scores = compute_risk_scores(_context())
     expected_columns = {
         "account", "betweenness_score", "pagerank_score", "pass_through_score",
-        "amount_dispersion_score", "fan_out_score", "risk_score",
+        "amount_dispersion_score", "fan_out_score", "lifespan_burst_score", "risk_score",
     }
     assert set(scores.columns) == expected_columns
     assert scores["risk_score"].is_monotonic_decreasing
