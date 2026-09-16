@@ -6,8 +6,8 @@ Run with: python -m src.viz.app
 import dash_bootstrap_components as dbc
 from dash import Dash
 
-from src.viz.callbacks import register_callbacks
 from src.viz.layout import build_layout
+from src.viz.sections import register_callbacks
 
 app = Dash(__name__, external_stylesheets=[dbc.themes.MINTY])
 app.title = "Graph Analytics"
