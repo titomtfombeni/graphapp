@@ -1,101 +1,84 @@
-# CLAUDE.md
+# Transaction-Network Graph Analytics (graphapp)
 
-Guidance for Claude Code (and any contributor) working in this repository.
+> Governed by `business_projects/CLAUDE.md` (portfolio standards). This file holds only what is
+> specific to this repo. Deviations from base are listed at the end.
 
-## Project Type
-Advanced analytics / data science project. Code here supports data ingestion,
-transformation, modeling, and presentation of results. Treat this as
-production software, not a notebook dump.
+## Overview
 
-## Core Design Principles
+The app does graph analytics on transaction networks for fraud and AML detection (`pyproject.toml`).
+The pipeline (`src/pipeline.py`) turns raw transactions into node and edge tables in SQLite. On top
+of that it runs:
 
-1. **No God modules, classes, or methods.**
-   - Every module has one responsibility (ingestion, transformation, modeling,
-     serving, visualization - never mixed).
-   - A class should be describable in one sentence without "and".
-   - A function/method should do one thing; if it needs a comment to separate
-     "sections", split it.
-   - Hard limits as a smell-check (not a hard rule to game): ~300 lines per
-     module, ~200 lines per class, ~40 lines per function. Exceeding these is
-     a signal to refactor, not a target to hit.
+- entity resolution;
+- graph construction;
+- centrality, community and temporal analysis;
+- corridor analysis;
+- risk scoring.
 
-2. **Separation of concerns.**
-   - `data/` - raw and intermediate data (never committed if large/sensitive).
-   - `src/ingestion/` - loading and validating raw data.
-   - `src/transforms/` - pure functions for cleaning/feature engineering.
-   - `src/models/` - training, inference, evaluation logic.
-   - `src/api/` - FastAPI service layer (thin - delegates to `src/`, no logic).
-   - `src/viz/` - Dash/Plotly app layer (thin - delegates to `src/`, no logic).
-   - `tests/` - mirrors `src/` structure 1:1.
-   - Business/analytical logic never lives inside API routes or Dash
-     callbacks. Routes and callbacks orchestrate; they don't compute.
+Results are served by a FastAPI service and a Dash dashboard. Synthetic transaction and typology
+feeds come from `src/transforms/synthetic.py`.
 
-3. **Composition over inheritance.** Prefer small, composable functions and
-   dependency injection over deep class hierarchies.
+## Primary objectives
 
-4. **Pure functions where possible.** Transformation and feature-engineering
-   code should be side-effect-free and unit-testable without I/O.
+These were drafted on 2026-10-09 from `pyproject.toml`, the module layout and
+`docs/graphapp_documentation.pdf` (not read). The owner should confirm the wording.
 
-5. **Explicit over implicit.** No hidden global state, no magic singletons,
-   no mutation of shared objects across modules. Configuration is passed
-   explicitly (e.g. via pydantic settings objects), not read ad hoc from
-   env vars scattered through the codebase.
+1. **Trustworthy network data.** Ingest and quality-check transactions, resolve entities, and
+   persist versioned node and edge tables.
+2. **Network structure.** Build transaction graphs and measure centrality, communities, temporal
+   dynamics and payment corridors to expose suspicious structures.
+3. **Risk scoring.** Score entities from network features for fraud and AML triage.
+4. **Explorable results.** Serve every result through thin API routers and a Dash dashboard.
 
-## Tech Stack Conventions
+## Domain mathematics and sources
 
-### APIs
-- **FastAPI** for all HTTP services.
-- Use pydantic models for request/response schemas - never raw dicts.
-- Routers per resource/domain (`routers/predictions.py`, `routers/health.py`),
-  registered in a slim `main.py`.
-- Dependency injection (`Depends`) for shared resources (DB sessions, model
-  handles, config) - no module-level globals holding state.
-- Async endpoints for I/O-bound work; keep CPU-bound work off the event loop
-  (background tasks / workers).
+- **Graph methods:**
+  - `src/graphs/`: construction, centrality (approximate betweenness for large graphs), community,
+    temporal, entity resolution;
+  - `src/transforms/`: edges, nodes, corridors, binning, stats.
+- **Risk scoring:** `src/models/risk_scoring.py`.
+- **Technical write-up:** `docs/graphapp_documentation.pdf`.
 
-### Visualization
-- **Dash + Plotly**, styled with **dash-bootstrap-components** using the
-  **Minty** theme:
-  ```python
-  import dash_bootstrap_components as dbc
-  app = Dash(__name__, external_stylesheets=[dbc.themes.MINTY])
-  ```
-- Layouts built from small, reusable component functions (one function per
-  card/section), not one giant `layout = html.Div([...huge tree...])`.
-- Callbacks stay thin: parse inputs, call a function from `src/`, format
-  output. No analysis logic inside `@app.callback`.
-- Use `dcc.Store` for client-side state instead of global Python variables
-  (Dash apps are multi-user; module-level mutable state will leak/break).
+## Repository structure (verified 2026-10-09)
 
-### Data & Modeling
-- Validate inputs at every boundary (pydantic, pandera, or explicit schema
-  checks) - fail fast with clear errors rather than propagating bad data.
-- Keep feature engineering, training, and evaluation as separate, testable
-  steps - not one `run_everything()` method.
-- Persist model artifacts with clear versioning (e.g. filename or registry
-  entry includes date/hash/params), never silently overwrite.
-- Random seeds fixed and configurable for reproducibility.
+```text
+src/
+|-- config.py, logging_config.py, pipeline.py   # pipeline sequences stages, no analysis logic
+|-- ingestion/      # data_quality.py, sqlite_store.py
+|-- transforms/     # pure functions: edges, nodes, corridors, binning, stats, temporal, top_tables,
+|                   # entity_resolution, synthetic (generators)
+|-- graphs/         # construction, loading, centrality, community, temporal, entity_resolution, styling
+|-- models/         # risk_scoring.py
+|-- api/            # main.py, dependencies.py, routers/ (health, pipeline, graphs, entities, corridors,
+|                   # temporal, risk, data_quality), schemas/
+|-- viz/            # Dash (MINTY): app.py, layout.py, sections.py, figures.py, callbacks/, components/
+|-- common/         # formatting.py, timing.py
+|-- data/           # network.db, results/
+`-- tests/          # mirrors src/ (moved here from root tests/ -- uncommitted, see below)
+docs/               # graphapp_documentation.pdf/.tex
+```
 
-## Code Quality Bar
-- Type hints everywhere; run mypy/pyright if configured.
-- Docstrings on public functions/classes (purpose, params, returns).
-- Formatting via `black`/`ruff format`; linting via `ruff`.
-- Every new module ships with corresponding tests in `tests/`.
-- No commented-out code, no debug `print`s left in - use `logging`.
-- Prefer small PRs / commits scoped to one concern.
+## Current state (verified 2026-10-09; re-verify, delete what is stale)
 
-## When Adding a Feature
-1. Identify which layer it belongs to (ingestion / transform / model / api /
-   viz). If it touches more than one, split the work accordingly.
-2. Write or update the pure logic in `src/` first, with tests.
-3. Wire it into FastAPI route or Dash callback as a thin adapter.
-4. Update this file if a new convention or module category is introduced.
+- **Tests:** `PYTHONPATH=. python3 -m pytest -q src/tests` gives **188 passed**. Root
+  `pytest -q` finds no tests.
+- **Type check:** `mypy src` gives **Success: no issues found in 120 source files**.
+- **Uncommitted move:** the working tree deletes 48 files under root `tests/` (2,199 lines) and adds
+  an untracked `src/tests/`, which looks like a move in progress. It is not committed. Decide where
+  tests live and commit the move.
+- **Data:** synthetic feeds. Whether any real data has been loaded was not checked.
 
-## Anti-Patterns to Reject on Sight
-- A `utils.py` that becomes a dumping ground for unrelated helpers.
-- A class named `Manager`, `Handler`, or `Processor` that does five
-  unrelated things.
-- Dash callbacks or FastAPI routes containing data transformation logic.
-- Global mutable state shared across requests/sessions.
-- Notebook-style scripts promoted to "production" without refactoring into
-  the module structure above.
+## Known issues and open modelling questions
+
+- Tests under `src/` conflict with base §13 ("`tests/` mirrors `src/`"). Either move them back to
+  root `tests/` or record a deviation.
+- `graphapp_modules.txt` (untracked) is a stale dump.
+
+## Deviations from base
+
+- The layering is ingestion / transforms / graphs / models / api / viz rather than domain / session
+  / repository / ui. `pipeline.py` plays the Session role, `ingestion/sqlite_store.py` the
+  repository role, and `viz/` the UI role. Logic never lives in API routers or Dash callbacks.
+- The synthetic generators live in `src/transforms/synthetic.py`, not an isolated `syntheticdata/`.
+  Analytics must not import them.
+- `requires-python = ">=3.10"` (`pyproject.toml`).
