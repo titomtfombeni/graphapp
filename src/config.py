@@ -26,6 +26,7 @@ class DBPaths(BaseSettings):
     edge_data_table: str = "edge_data"
     node_data_table: str = "node_data"
     pipeline_runs_table: str = "pipeline_runs"
+    kri_history_table: str = "kri_history"
     max_rows: int = 10**16
 
     @property
@@ -65,3 +66,29 @@ class ModelParams(BaseSettings):
     count_percentiles: List[float] = Field(
         default_factory=lambda: [50, 75, 95, 98, 99.5]
     )
+
+
+class TPRMConfig(BaseSettings):
+    """Locations and table names for Third-Party Risk Management (TPRM) analytics."""
+
+    model_config = SettingsConfigDict(env_prefix="GRAPHAPP_TPRM_")
+
+    data_dir: Path = DATA_DIR / "tprm_data"
+    db_dir: Path = DATA_DIR
+    db_filename: str = "tprm.db"
+    vendors_table: str = "vendors"
+    fourth_parties_table: str = "fourth_parties"
+    dependencies_table: str = "dependencies"
+    transactions_table: str = "transactions"
+    events_table: str = "events"
+    artifacts_table: str = "artifacts"
+    lifecycle_table: str = "lifecycle_transitions"
+    edge_data_table: str = "tprm_edge_data"
+    node_data_table: str = "tprm_node_data"
+    pipeline_runs_table: str = "tprm_pipeline_runs"
+    kri_history_table: str = "tprm_kri_history"
+    max_rows: int = 10**16
+
+    @property
+    def db_url(self) -> Path:
+        return self.db_dir / self.db_filename

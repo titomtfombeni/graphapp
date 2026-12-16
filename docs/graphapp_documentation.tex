@@ -53,7 +53,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.4pt}
-\fancyhead[L]{\small\itshape graphapp --- AML Graph Analytics}
+\fancyhead[L]{\small\itshape graphapp --- AML \& TPRM Graph Analytics}
 \fancyhead[R]{\small\itshape Chapter \thechapter}
 \fancyfoot[C]{\thepage}
 
@@ -66,13 +66,13 @@
   linkcolor=blue!50!black,
   citecolor=blue!50!black,
   urlcolor=blue!50!black,
-  pdftitle={Graph Analytics for Transaction-Network AML Detection},
+  pdftitle={Graph Analytics for AML Detection and Third-Party Risk Management},
   pdfauthor={graphapp},
 }
 
 \newcommand{\code}[1]{\lstinline[breaklines=true]!#1!}
 
-\title{\Huge\bfseries Graph Analytics for\\Transaction-Network AML Detection\\[0.4em]
+\title{\Huge\bfseries Graph Analytics for\\AML Detection \& Third-Party Risk Management\\[0.4em]
 \Large\normalfont Technical Documentation}
 \author{\texttt{graphapp}}
 \date{\today}
@@ -82,7 +82,7 @@
 \begin{titlepage}
 \centering
 \vspace*{2cm}
-{\Huge\bfseries Graph Analytics for\\[0.3em] Transaction-Network\\[0.3em] AML Detection\par}
+{\Huge\bfseries Graph Analytics for\\[0.3em] AML Detection \&\\[0.3em] Third-Party Risk Management\par}
 \vspace{1cm}
 {\Large Technical Documentation\par}
 \vspace{2cm}
@@ -93,9 +93,10 @@
 \begin{minipage}{0.85\textwidth}
 \centering
 \small
-A layered graph-analytics platform for investigating suspected money-laundering
-activity in transaction networks: a FastAPI service, a Dash dashboard, and a
-tested, typed analytics core built on NetworkX and pandas.
+A layered graph-analytics platform for financial crime (AML) and Third-Party
+Risk Management (TPRM): a FastAPI service, a dual-tab Dash dashboard with
+executive KRI RAG scorecards, and a tested, typed analytics core built on
+NetworkX and pandas.
 \end{minipage}
 \vspace{2cm}
 \end{titlepage}
@@ -109,20 +110,34 @@ tested, typed analytics core built on NetworkX and pandas.
 
 \section{What this is}
 
-\texttt{graphapp} is a graph-analytics application for investigating suspected
-money-laundering activity in a transaction dataset. It ingests raw
-payer/beneficiary transactions, builds a transaction graph, and applies a set
-of complementary analytical techniques --- centrality, community detection,
-temporal windowing, fuzzy entity resolution, jurisdiction-corridor analysis,
-composite risk scoring, and data-quality auditing --- exposing all of it
-through a documented REST API and an interactive dashboard.
+\texttt{graphapp} is a layered graph-analytics platform serving two risk domains
+on top of a shared NetworkX/pandas analytics core:
 
-The project began as a small, monolithic prototype (a handful of scripts with
-a god-class \code{Session} and a god-module \code{model_fraud_detection.py})
-and was rebuilt incrementally into a layered, tested, production-hardened
-application. This document describes the application \emph{as it stands
-today}: its architecture, its analytical capabilities, the real findings
-produced by running it against the shipped dataset, and how to operate it.
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Transaction-Network AML Detection:} ingests raw
+    payer/beneficiary transactions, builds a transaction graph, and applies
+    centrality, community detection, temporal windowing, fuzzy entity
+    resolution, jurisdiction-corridor analysis, explainable composite risk
+    scoring, and data-quality auditing.
+  \item \textbf{Third-Party Risk Management (TPRM):} extends the same layered
+    architecture to bipartite Vendor\,$\leftrightarrow$\,Fourth-Party dependency
+    networks --- quantifying fourth-party blast-radius/cascade impact, Louvain
+    concentration clusters, six-signal explainable vendor risk scoring,
+    exposure corridors, temporal incident/lifecycle/payment trends, exact and
+    fuzzy vendor duplicate resolution, and TPRM data-quality checks.
+\end{enumerate}
+
+Both domains share a formal \textbf{Key Risk Indicator (KRI) Registry}
+evaluating ten Leading and Diagnostic KRIs per domain against configurable
+Green/Amber/Red (RAG) thresholds, with snapshot history persistence, REST API
+endpoints, and top-of-dashboard executive scorecards.
+
+The project began as a small, monolithic AML prototype (a handful of scripts
+with a god-class \code{Session} and a god-module
+\code{model_fraud_detection.py}) and was rebuilt incrementally into a layered,
+tested, production-hardened application. This document describes the
+application \emph{as it stands today}: its architecture, its AML and TPRM
+analytical capabilities, its KRI governance layer, and how to operate it.
 
 \section{Design principles}
 
@@ -143,7 +158,7 @@ throughout:
     \code{typing.Protocol} shape --- rather than class hierarchies.
   \item \textbf{Explicit configuration.} All column names, thresholds, and
     file paths are pydantic settings objects (\code{DBPaths},
-    \code{ModelParams}), never ad hoc globals or scattered
+    \code{ModelParams}, \code{TPRMConfig}), never ad hoc globals or scattered
     \code{os.environ} reads.
   \item \textbf{Fail fast, never overwrite silently.} Ingestion boundaries
     validate; every pipeline run is versioned rather than replacing its
@@ -151,10 +166,10 @@ throughout:
 \end{itemize}
 
 % =====================================================================
-\chapter{The Dataset}
+\chapter{The Datasets}
 % =====================================================================
 
-\section{Shape of the data}
+\section{AML transaction dataset: shape of the data}
 
 The application ships with a SQLite database (\code{src/data/network.db},
 gitignored) whose \code{amldata} table holds 16{,}940 transactions spanning
@@ -217,6 +232,51 @@ This topology --- UK shell entities, a single dominant correspondent bank
 jurisdiction, and dispersion to dozens of countries --- matches the
 structure of publicly documented ``laundromat''-style schemes. This is
 observed structural similarity, not a claim about the dataset's provenance.
+
+\section{TPRM synthetic dataset}
+
+The TPRM extension operates on seven raw operational CSV tables in
+\code{src/data/tprm\_data/}, ingested into a dedicated SQLite store
+(\code{src/data/tprm.db}) by \code{TPRMPipeline}:
+
+\begin{table}[h]
+\centering
+\caption{Raw TPRM operational tables (\code{src/data/tprm\_data/})}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{File} & \textbf{Rows} & \textbf{Contents} \\
+\midrule
+\code{vendors.csv} & 250 & Vendor metadata, sector, criticality, state, exposure, SLA, compliance, VaR/ES \\
+\code{fourth\_parties.csv} & 25 & Sub-tier cloud, SaaS, MSP, data-center, and hardware providers \\
+\code{dependencies.csv} & 1{,}013 & Bipartite \code{vendor\_id} $\to$ \code{fourth\_party\_id} dependency links \\
+\code{transactions.csv} & 13{,}039 & Invoices, retainers, milestone payments, credit notes, and payment status \\
+\code{events.csv} & 98 & Realised operational, cyber, sanctions, SLA, compliance, and financial incidents \\
+\code{artifacts.csv} & 504 & Contracts, DDQs, SOC2 reports, and internal audit findings \\
+\code{lifecycle\_transitions.csv} & 6{,}679 & Historical state transitions (\code{Stable}, \code{Monitored}, \code{Stressed}, \code{Terminal}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Direct analysis of the TPRM dataset immediately surfaces classic third-party
+risk patterns:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Hidden fourth-party concentration \& criticality mis-rating.}
+    The top two blast-radius fourth parties --- \textsc{Kemp, Perkins and
+    Garcia Global} (52 dependent vendors, R287.1M exposure, 21 High-criticality
+    vendors) and \textsc{Cummings Inc Tech} (51 vendors, R261.7M exposure, 27
+    High-criticality vendors) --- are both rated \code{Low} inherent
+    criticality despite underpinning over 20\,\% of the vendor portfolio each.
+  \item \textbf{Sub-tier visibility blind spots.} 6 of 250 vendors have zero
+    mapped fourth-party dependencies.
+  \item \textbf{Vendor master-data duplicates.} 8 vendor records share exact
+    duplicate legal names across distinct \code{vendor\_id}s (e.g.\
+    \textsc{Martinez LLC}, \textsc{Jones Group}, \textsc{Sanchez Ltd},
+    \textsc{Thomas Group}), splitting aggregate exposure limits.
+  \item \textbf{Payment and governance stress.} 2{,}561 of 13{,}039 vendor
+    transactions (19.6\,\%) are \code{Overdue} or \code{Disputed}, and 95 of
+    250 vendors lack an assigned regulator.
+\end{itemize}
 
 % =====================================================================
 \chapter{Architecture}
@@ -284,17 +344,19 @@ the other, and no analytical logic lives in either.}
 \textbf{Path} & \textbf{Responsibility} \\
 \midrule
 \endhead
-\code{src/config.py} & Typed pydantic settings: \code{DBPaths}, \code{ModelParams} \\
-\code{src/ingestion/} & The only code that touches SQLite directly; data-quality checks \\
-\code{src/transforms/} & Pure functions: edge/node table construction, binning, corridors, temporal windowing, entity-resolution scoring, synthetic data \\
-\code{src/graphs/} & NetworkX-based algorithms: construction, centrality, community detection, styling, temporal snapshots, entity-resolution clustering \\
-\code{src/models/} & \code{risk_scoring.py} --- the composite risk-signal registry \\
-\code{src/pipeline.py} & \code{GraphPipeline}: orchestrates raw data $\to$ edge/node tables $\to$ SQLite, versioned \\
-\code{src/api/} & FastAPI app: routers, pydantic schemas, dependency injection \\
-\code{src/viz/} & Dash app: sections, components, callbacks, figures \\
+\code{src/config.py} & Typed pydantic settings: \code{DBPaths}, \code{ModelParams}, \code{TPRMConfig} \\
+\code{src/ingestion/} & SQLite gateway (\code{sqlite\_store.py}), TPRM CSV/SQLite store (\code{tprm\_store.py}), and AML/TPRM data-quality checks \\
+\code{src/transforms/} & Pure DataFrame functions: AML edge/node tables, binning, corridors, temporal windowing, entity resolution, plus \code{tprm.py} (blast radius, corridors, temporal, duplicate resolution) \\
+\code{src/graphs/} & NetworkX algorithms: construction, centrality, Louvain community detection, styling, temporal snapshots, entity clustering, and \code{tprm.py} (bipartite dependency graph, fourth-party centrality, concentration clusters) \\
+\code{src/models/} & Explainable risk scoring (\code{risk\_scoring.py}, \code{tprm\_risk.py}) and the formal KRI registry (\code{kri.py}, \code{aml\_kri.py}, \code{tprm\_kri.py}) \\
+\code{src/gnn/} & Optional GNN link-prediction experimentation scaffold (\code{features.py}, \code{splitting.py}, \code{evaluation.py}, \code{models.py}, \code{experiment.py}) \\
+\code{src/cli.py} & Unified CLI (\code{graphapp} console script / \code{python3 -m src.cli}) for pipelines, KRIs, AML/TPRM analytics, GNN experiments, and servers \\
+\code{src/pipeline.py}, \code{src/tprm\_pipeline.py} & \code{GraphPipeline} (AML) and \code{TPRMPipeline} (TPRM): versioned SQLite persistence and run-history logging \\
+\code{src/api/} & FastAPI app: thin routers (\code{health}, \code{pipeline}, \code{graphs}, \code{temporal}, \code{risk}, \code{entities}, \code{corridors}, \code{data\_quality}, \code{kri}, \code{tprm}) and pydantic schemas \\
+\code{src/viz/} & Dual-tab Dash app: AML sections, TPRM sections (\code{src/viz/tprm/}), reusable executive KRI RAG scorecard (\code{kri\_scorecard.py}), callbacks, and Plotly figures \\
 \code{src/common/} & Generic formatting/timing helpers \\
-\code{src/logging_config.py} & Root logging configuration for both entrypoints \\
-\code{tests/} & Mirrors \code{src/} 1:1 --- 188 tests \\
+\code{src/logging\_config.py} & Root logging configuration for both entrypoints \\
+\code{src/tests/} & Mirrors \code{src/} --- 205 pytest tests covering AML, TPRM, KRIs, GNN scaffold, CLI, API, and Dash \\
 \code{.github/workflows/ci.yml} & ruff + mypy + pytest across Python 3.10 and 3.12 \\
 \bottomrule
 \end{longtable}
@@ -449,6 +511,136 @@ reported in Chapter~2, some of which (the 151 duplicate rows in particular)
 were not visible from a manual \code{value\_counts()} inspection.
 
 % =====================================================================
+\chapter{Third-Party Risk Management (TPRM) Extension}
+\label{ch:tprm}
+% =====================================================================
+
+The TPRM module demonstrates how \texttt{graphapp}'s architecture generalises
+to non-financial network risk without altering the AML core. All TPRM
+analytics read from \code{src/data/tprm.db}, populated via the versioned
+\code{TPRMPipeline} (\code{src/tprm\_pipeline.py}).
+
+\section{Bipartite dependency graph and fourth-party blast radius}
+
+\code{src/graphs/tprm.py} models third-party vendors and fourth-party
+sub-providers as an undirected bipartite graph (\code{275 nodes, 1{,}013
+edges} on the shipped dataset). Fourth-party hubs are evaluated along two
+complementary axes:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Network centrality (\code{fourth\_party\_centrality\_table}):}
+    bipartite degree centrality (fraction of total vendors depending on each
+    fourth party), betweenness centrality, PageRank, and eigenvector
+    centrality.
+  \item \textbf{Blast-radius / cascade impact (\code{cascade\_impact\_table}):}
+    dependent vendor count, High-criticality vendor count, combined
+    \code{blast\_radius\_exposure}, and \code{blast\_radius\_expected\_loss}
+    --- verified to match the reference \code{cascade\_impact.csv} to machine
+    precision.
+  \item \textbf{Concentration clusters (\code{concentration\_clusters}):}
+    applies the shared Louvain community detector (\code{src/graphs/community.py})
+    to the connected dependency graph, surfacing 9 vendor concentration
+    clusters (modularity 0.235) sharing overlapping fourth parties.
+\end{itemize}
+
+\section{Explainable six-signal vendor risk scoring}
+
+\code{src/models/tprm\_risk.py} reuses \code{percentile\_rank} and
+\code{RiskWeights} from \code{src/models/risk\_scoring.py} to combine six
+transparent, domain-native TPRM risk signals per vendor:
+
+\begin{longtable}{@{}p{4.3cm}p{10.2cm}@{}}
+\toprule
+\textbf{Signal} & \textbf{What it measures} \\
+\midrule
+\endhead
+\code{fourth\_party\_concentration} & Criticality-weighted sum of hub centrality across a vendor's fourth-party dependencies \\
+\code{financial\_exposure} & Combined percentile rank of \code{exposure\_amount} and \code{expected\_loss} \\
+\code{incident\_severity} & Cumulative \code{severity\_score} and financial \code{impact\_zar} from \code{events.csv} \\
+\code{sla\_degradation} & Poor uptime (\code{1 - sla\_uptime}), high response latency, and recorded SLA breaches \\
+\code{payment\_distress} & Fraction of vendor transactions in \code{Disputed} or \code{Overdue} status \\
+\code{governance\_stress} & Non-compliance flag, share of \code{Stressed}/\code{Terminal} lifecycle transitions, and Audit Finding counts \\
+\bottomrule
+\end{longtable}
+
+\section{Corridors, temporal trends, entity resolution, and data quality}
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Exposure corridors (\code{vendor\_exposure\_corridors}):}
+    delegates directly to the shared \code{corridor\_summary} transform to
+    render Sankey exposure flows across four selectable slices
+    (\code{sector\_to\_fp\_type}, \code{service\_to\_fp}, \code{sector\_to\_fp},
+    \code{country\_to\_fp\_type}).
+  \item \textbf{Temporal risk trends (\code{tprm\_temporal\_summary}):}
+    buckets incidents, payment distress rates, and vendor lifecycle state mix
+    by month, quarter, or year via the shared \code{assign\_time\_window} helper.
+  \item \textbf{Vendor entity resolution (\code{find\_tprm\_duplicate\_vendors}):}
+    detects both \emph{exact} duplicate legal names across distinct
+    \code{vendor\_id}s and \emph{fuzzy} near-duplicates via \code{rapidfuzz}.
+  \item \textbf{TPRM data-quality checks (\code{src/ingestion/tprm\_quality.py}):}
+    checks required fields, non-positive exposure, duplicate vendor legal names,
+    orphan dependency links, unmapped sub-tier vendors, non-compliant vendors,
+    missing regulators, and distressed transactions.
+\end{itemize}
+
+% =====================================================================
+\chapter{Key Risk Indicators (KRI Registry \& RAG Governance)}
+\label{ch:kri}
+% =====================================================================
+
+\code{src/models/kri.py} introduces a formal, domain-agnostic KRI registry
+following the codebase's structural-typing pattern. Each KRI declares a
+\code{KRIThreshold} (validated Amber and Red boundaries with direction
+\code{higher\_is\_worse} or \code{lower\_is\_worse}), a category
+(\code{leading} vs.\ \code{diagnostic}), an accountable governance
+\code{owner}, an \code{escalation\_action}, and concrete \code{top\_drivers}.
+
+Evaluated scorecards can be persisted into append-only SQLite audit tables
+(\code{kri\_history} in \code{network.db} and \code{tprm\_kri\_history} in
+\code{tprm.db}) via \code{POST /kri/snapshot} and \code{POST /tprm/kri/snapshot}
+for longitudinal RAG tracking.
+
+\section{Formalised TPRM KRIs (\code{src/models/tprm\_kri.py})}
+
+\begin{longtable}{@{}p{2.0cm}p{4.6cm}p{3.4cm}p{4.3cm}@{}}
+\toprule
+\textbf{Category} & \textbf{KRI Name} & \textbf{Amber / Red} & \textbf{Governance Owner} \\
+\midrule
+\endhead
+Leading & Lifecycle Deterioration Rate & $\ge 15\%$ / $\ge 25\%$ & Head of TPRM \\
+Leading & Vendor Payment Distress Ratio & $\ge 15\%$ / $\ge 22\%$ & Procurement \& AP Risk \\
+Leading & SLA Breach Exposure Share & $\ge 20\%$ / $\ge 35\%$ & Operational Resilience Lead \\
+Leading & High-Criticality Assurance Gap & $\ge 25\%$ / $\ge 45\%$ & Third-Party Compliance Officer \\
+Leading & Tail-Risk Ratio (ES95 / Exposure) & $\ge 0.50$ / $\ge 0.80$ & Enterprise Risk Committee \\
+Diagnostic & Fourth-Party Criticality Mis-Ratings & $\ge 1$ / $\ge 3$ & Head of TPRM \\
+Diagnostic & Top-3 Fourth-Party Blast-Radius Share & $\ge 35\%$ / $\ge 50\%$ & Operational Resilience Lead \\
+Diagnostic & Sub-Tier Visibility Blind-Spot Rate & $\ge 2\%$ / $\ge 5\%$ & TPRM Operations \\
+Diagnostic & Duplicate Vendor Name Records & $\ge 2$ / $\ge 6$ & Vendor Master Data Gov. \\
+Diagnostic & Realised Incident Impact vs.\ EL & $\ge 0.5\%$ / $\ge 2.0\%$ & Operational Risk Committee \\
+\bottomrule
+\end{longtable}
+
+\section{Formalised AML KRIs (\code{src/models/aml\_kri.py})}
+
+\begin{longtable}{@{}p{2.0cm}p{4.6cm}p{3.4cm}p{4.3cm}@{}}
+\toprule
+\textbf{Category} & \textbf{KRI Name} & \textbf{Amber / Red} & \textbf{Governance Owner} \\
+\midrule
+\endhead
+Leading & High-Burst Shell Entity Rate & $\ge 2\%$ / $\ge 5\%$ & Financial Crime Monitoring \\
+Leading & High Fan-Out Distributor Vol.\ Share & $\ge 15\%$ / $\ge 30\%$ & AML Investigations \\
+Leading & Top-3 Corridor Volume Share & $\ge 35\%$ / $\ge 55\%$ & Geographic Risk \& Sanctions \\
+Leading & Active Window Pass-Through Rate & $\ge 4\%$ / $\ge 10\%$ & Transaction Monitoring \\
+Leading & Exact-Match Pass-Through Share & $\ge 35\%$ / $\ge 60\%$ & AML Investigations \\
+Diagnostic & Jurisdiction / Bank-Country Mismatch & $\ge 25\%$ / $\ge 50\%$ & MLRO / Correspondent Risk \\
+Diagnostic & Persistent Pass-Through Vol.\ Share & $\ge 5\%$ / $\ge 15\%$ & MLRO \\
+Diagnostic & Top-1\% Bridge Hub Centrality Share & $\ge 30\%$ / $\ge 50\%$ & Financial Crime Analytics \\
+Diagnostic & Network Community Modularity & $\ge 0.45$ / $\ge 0.65$ & Financial Crime Analytics \\
+Diagnostic & Routing Metadata Opacity Rate & $\ge 5\%$ / $\ge 15\%$ & Payment Ops \& Data Gov. \\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
 \chapter{Design Patterns}
 \label{ch:patterns}
 % =====================================================================
@@ -481,18 +673,19 @@ DEFAULT_SIGNALS: Sequence[RiskSignal] = (
 )
 \end{lstlisting}
 
-The same pattern recurs twice more:
+The same pattern recurs across the extended platform:
 
 \begin{itemize}[leftmargin=1.4em]
-  \item \textbf{\code{DataQualityCheck}} (\code{src/ingestion/data\_quality.py}):
-    \code{name}, \code{description}, \code{run(data) -> DataQualityIssue}.
-  \item \textbf{\code{Section}} (\code{src/viz/sections.py}): a self-contained
-    slice of the Dash UI --- \code{build\_stores()}, \code{build\_component()},
-    \code{register\_callbacks(app)}. Adding an analytics tab to the dashboard
-    means writing one \code{Section} class; \code{layout.py} and callback
-    registration iterate over a list and never change. When the data-quality
-    panel was added as the fifth section, \code{layout.py} required
-    \emph{zero} modifications --- confirmed by an empty \code{git diff}.
+  \item \textbf{\code{DataQualityCheck} / \code{TPRMQualityCheck}} (\code{src/ingestion/}):
+    \code{name}, \code{description}, \code{run(...) -> DataQualityIssue}.
+  \item \textbf{\code{TPRMRiskSignal}} (\code{src/models/tprm\_risk.py}) and
+    \textbf{\code{AMLKRI} / \code{TPRMKRI}} (\code{src/models/aml\_kri.py},
+    \code{src/models/tprm\_kri.py}): pluggable risk signals and thresholded
+    KRI evaluators with optional runtime weight or threshold overrides.
+  \item \textbf{\code{Section}} (\code{src/viz/sections.py},
+    \code{src/viz/tprm/sections.py}, \code{src/viz/kri\_section.py}):
+    self-contained slices of the Dash UI --- \code{build\_stores()},
+    \code{build\_component()}, \code{register\_callbacks(app)}.
 \end{itemize}
 
 Each pattern is proven with a test that registers a brand-new
@@ -542,7 +735,23 @@ GET & \code{/temporal/pass-through} & Accounts flagged pass-through, by window \
 GET & \code{/risk/scores} & Composite risk score with tunable per-signal weights \\
 GET & \code{/entities/duplicates} & Fuzzy-matched candidate duplicate names, for review \\
 GET & \code{/corridors/summary} & Transaction count/value by region-pair corridor \\
-GET & \code{/data-quality/report} & Ranked data-quality issues \\
+GET & \code{/data-quality/report} & Ranked AML data-quality issues \\
+GET & \code{/kri} & Evaluated AML Leading \& Diagnostic KRI RAG scorecard \\
+POST & \code{/kri/snapshot} & Evaluate and persist AML KRI snapshot to \code{kri\_history} \\
+GET & \code{/kri/history} & Persisted AML KRI snapshot history \\
+POST & \code{/tprm/pipeline/run} & Ingest TPRM CSVs and rebuild versioned \code{tprm.db} tables \\
+GET & \code{/tprm/graph/summary} & Vendor/fourth-party/dependency counts, exposure, modularity \\
+GET & \code{/tprm/graph/centrality} & Fourth-party degree, betweenness, PageRank, eigenvector centrality \\
+GET & \code{/tprm/cascade} & Fourth-party failure blast-radius exposure \& expected loss \\
+GET & \code{/tprm/clusters} & Louvain vendor concentration clusters sharing fourth parties \\
+GET & \code{/tprm/risk/scores} & Six-signal explainable vendor risk scores with tunable weights \\
+GET & \code{/tprm/corridors} & Exposure corridors across selectable vendor/fourth-party slices \\
+GET & \code{/tprm/temporal} & Windowed incident impact, payment distress, and lifecycle mix \\
+GET & \code{/tprm/entities/duplicates} & Exact and fuzzy duplicate vendor legal-name clusters \\
+GET & \code{/tprm/data-quality} & Ranked TPRM data-quality and governance completeness issues \\
+GET & \code{/tprm/kri} & Evaluated TPRM Leading \& Diagnostic KRI RAG scorecard \\
+POST & \code{/tprm/kri/snapshot} & Evaluate and persist TPRM KRI snapshot to \code{tprm\_kri\_history} \\
+GET & \code{/tprm/kri/history} & Persisted TPRM KRI snapshot history \\
 \bottomrule
 \end{longtable}
 
@@ -558,10 +767,19 @@ exception handler) rather than a raw database error if it has not.
 % =====================================================================
 
 The Dash application (\code{python -m src.viz.app}, Bootstrap Minty theme)
-is composed of five independent \code{Section}s, each a card or row on the
-page:
+provides a dual-tab interface (\textbf{AML Transaction Network} and
+\textbf{Third-Party Risk (TPRM)}), each led by an auto-loading
+\textbf{Executive KRI RAG Scorecard} separating Leading and Diagnostic KRIs
+with Green/Amber/Red badges, thresholds, owners, and top drivers.
+
+\section*{AML Transaction Network tab}
+
+Composed of \code{AMLKRISection} plus five analytical \code{Section}s:
 
 \begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{AML Executive KRI Scorecard} --- top-of-tab RAG tiles for the
+    10 formalised AML Leading and Diagnostic KRIs, with an on-demand Refresh
+    button.
   \item \textbf{Main graph} --- controls, the network visualisation
     (node-link diagram, colourable by degree/community/risk score), and its
     centrality and risk-score tables. Wrapped in \code{dcc.Loading} so a
@@ -577,6 +795,30 @@ page:
     zero affected highlighted.
 \end{enumerate}
 
+\section*{Third-Party Risk (TPRM) tab}
+
+Composed of six independent \code{Section}s in \code{src/viz/tprm/sections.py}:
+
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{TPRM Executive KRI Scorecard} --- top-of-tab RAG tiles for the
+    10 formalised TPRM Leading and Diagnostic KRIs.
+  \item \textbf{Dependency Network \& Risk Triage} --- controls (run TPRM
+    pipeline, colour by entity type/risk/community/criticality, filter by
+    sector and minimum degree), bipartite network (vendor circles vs.\
+    fourth-party diamonds), portfolio KPI summary, and six-signal vendor risk
+    table.
+  \item \textbf{Fourth-Party Blast Radius \& Concentration Clusters} ---
+    horizontal blast-radius exposure bar chart, centrality/cascade table, and
+    Louvain concentration clusters table.
+  \item \textbf{Exposure Corridors (Sankey)} --- selectable vendor-to-fourth-party
+    flow slices toggled by total exposure or dependency count.
+  \item \textbf{Temporal Risk Trends} --- monthly/quarterly/yearly charts of
+    incident financial impact, vendor lifecycle state deterioration, and
+    overdue/disputed payment rates.
+  \item \textbf{Entity Resolution \& Data Quality} --- exact/fuzzy duplicate
+    vendor finder and TPRM data-quality audit table.
+\end{enumerate}
+
 All client-side state lives in named \code{dcc.Store} components (one or
 more per \code{Section}); callbacks are thin functions that call directly
 into \code{src.graphs}, \code{src.transforms}, and \code{src.models}, then
@@ -588,10 +830,11 @@ is written inside a callback body.
 % =====================================================================
 
 \begin{itemize}[leftmargin=1.4em]
-  \item \textbf{188 tests} (\code{pytest}), mirroring \code{src/} 1:1,
-    covering pure transforms, graph algorithms, the risk-signal registry,
-    every API endpoint, and every Dash callback function directly (without
-    needing a running browser or Dash app instance).
+  \item \textbf{205 tests} (\code{pytest}), under \code{src/tests/},
+    covering AML and TPRM pure transforms, graph algorithms, composite risk
+    registries, the formal KRI registry and RAG persistence, the GNN
+    link-prediction scaffold, the unified CLI, every FastAPI endpoint, and
+    every Dash section/callback directly.
   \item \textbf{ruff} --- a deliberately scoped rule set
     (\code{E, F, I, B}: pycodestyle, pyflakes, import sorting, bugbear).
     \texttt{flake8-datetimez} is excluded (dates are naive by design,
@@ -599,9 +842,8 @@ is written inside a callback body.
     style choice that would touch nearly every file for no functional
     benefit. \code{Depends()}/\code{Query()} as FastAPI default arguments
     are explicitly whitelisted against the mutable-default-argument check.
-  \item \textbf{mypy} --- clean across all 120 source files in \code{src/}
-    and \code{tests/}, at \code{python\_version = "3.10"} (the declared
-    minimum).
+  \item \textbf{mypy} --- clean across all 153 source files in \code{src/},
+    at \code{python\_version = "3.10"} (the declared minimum).
   \item \textbf{GitHub Actions} (\code{.github/workflows/ci.yml}) runs
     ruff, mypy, and pytest on a matrix of Python 3.10 and 3.12 for every
     push and pull request.
@@ -657,27 +899,52 @@ the graph from SQLite pivots on every load.
 \chapter{Running the Application}
 % =====================================================================
 
-\begin{lstlisting}[language=bash, caption={Local setup}]
-# Install runtime + dev dependencies
+\begin{lstlisting}[language=bash, caption={Local setup and unified CLI}]
+# Install runtime + dev dependencies (registers the `graphapp` CLI)
 pip install -e ".[dev]"
+# Optional: install GNN extras (PyTorch + PyTorch Geometric)
+pip install -e ".[gnn]"
 
-# Start the API (port 8000; docs at /docs)
-python3 -m uvicorn src.api.main:app --reload
+# Unified CLI (also runnable as `python3 -m src.cli`)
+graphapp status
+graphapp pipeline tprm
+graphapp kri show --domain all
+graphapp kri snapshot --domain all
+graphapp tprm cascade --top 10
+graphapp tprm risk --top 10
+graphapp aml risk --top 10
+graphapp gnn experiment          # TPRM missing-dependency benchmark
 
-# Start the dashboard (port 8050), in a separate terminal
-python3 -m src.viz.app
+# Start the API (port 8000; docs at /docs) and dashboard (port 8050)
+graphapp serve api --reload
+graphapp serve dashboard
 \end{lstlisting}
 
-Most views need the pipeline to have populated \code{edge\_data}/\code{node\_data}
-at least once: click \textbf{Run pipeline} then \textbf{Load graph} in the
-dashboard, or \code{POST /pipeline/run} via the API. The entity-resolution,
-corridors, and data-quality views work immediately, since they read raw
-transactions directly.
+\section*{GNN Experimentation Scaffold (\code{src/gnn/})}
+
+In preparation for large real-world enterprise datasets, \code{src/gnn/}
+provides a leakage-safe link-prediction benchmark harness implementing a
+pluggable \code{LinkPredictor} protocol: \code{HeuristicBaselinePredictor}
+(non-GNN Stage-1 benchmark), \code{BipartiteGraphSAGEPredictor} (inductive
+2-layer pure-PyTorch Bipartite GraphSAGE), and \code{PyGHeteroSAGEAdapter}
+(production-scale PyTorch Geometric scaffold targeting
+\code{LinkNeighborLoader}). Running \code{graphapp gnn experiment} evaluates
+all predictors on identical held-out edges (\code{ROC-AUC},
+\code{Average Precision}, \code{Hits@10}, \code{Hits@25}, \code{MRR}) and
+outputs candidate missing fourth-party dependencies for unmapped blind-spot
+vendors into \code{src/data/results/gnn/}.
+
+Both the AML and TPRM pipelines must populate their SQLite summary tables at
+least once before graph, risk, and KRI endpoints are queried: click
+\textbf{Run pipeline} / \textbf{Run TPRM pipeline} in the dashboard, or call
+\code{POST /pipeline/run} and \code{POST /tprm/pipeline/run} via the API.
+Persist longitudinal KRI snapshots anytime via \code{POST /kri/snapshot} and
+\code{POST /tprm/kri/snapshot}.
 
 \begin{lstlisting}[language=bash, caption={Quality gates (also run in CI)}]
-ruff check .
-mypy src/ tests/
-pytest -q
+ruff check src
+mypy src
+PYTHONPATH=. python3 -m pytest -q src/tests
 \end{lstlisting}
 
 % =====================================================================

@@ -10,9 +10,11 @@ from src.api.routers import (
     entities,
     graphs,
     health,
+    kri,
     pipeline,
     risk,
     temporal,
+    tprm,
 )
 from src.graphs.loading import GraphNotBuiltError
 from src.logging_config import configure_logging
@@ -29,6 +31,8 @@ app.include_router(risk.router)
 app.include_router(entities.router)
 app.include_router(corridors.router)
 app.include_router(data_quality.router)
+app.include_router(kri.router)
+app.include_router(tprm.router)
 
 
 @app.exception_handler(GraphNotBuiltError)

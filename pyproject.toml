@@ -19,6 +19,9 @@ dependencies = [
     "rapidfuzz>=3.6",
 ]
 
+[project.scripts]
+graphapp = "src.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
@@ -26,6 +29,14 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.10",
 ]
+gnn = [
+    "torch>=2.2",
+    "torch-geometric>=2.5",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
